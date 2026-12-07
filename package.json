@@ -1,0 +1,9 @@
+{
+  "name": "kiemtra-github",
+  "version": "1.0.0",
+  "description": "KIỂM TRA – giao diện trên GitHub Pages, chấm điểm và lưu dữ liệu bằng Google Apps Script + Google Drive",
+  "private": true,
+  "scripts": { "test": "node test/core.test.js && node test/gas.test.js && node test/ui-gas.test.js" },
+  "devDependencies": { "jsdom": "^26.0.0" },
+  "license": "MIT"
+}
