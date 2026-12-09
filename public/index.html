@@ -316,10 +316,22 @@ function drawExams(){
   $('examSel').onchange=()=>{EXAM_ID=$('examSel').value;pickExam();};
   pickExam();
 }
-async function detectServer(){
+const BOOT_KEY='kt:boot:'+API;
+function applyBoot(b){
+  SERVER=true;EXAMS=b.exams||[];
+  if(!EXAMS.some(x=>x.id===EXAM_ID))EXAM_ID=(S&&S.examId&&EXAMS.some(x=>x.id===S.examId)?S.examId:EXAMS[0]&&EXAMS[0].id);
+  applyText(b.settings||{});drawExams();$('tlink').classList.remove('hidden');
+}
+async function detectServer(){ // hiện ngay bản đã lưu lần trước (nếu có), rồi làm mới ngầm bằng MỘT yêu cầu
   if(!API&&!/^https?:/.test(location.protocol))return;
-  try{const c=new AbortController();setTimeout(()=>c.abort(),API?15000:2500);EXAMS=await jf('/api/exams',{signal:c.signal});SERVER=true;}catch(e){CONNECT_FAIL=true;if(Q.length)offlineTexts();drawExams();return;}
-  EXAM_ID=(S&&S.examId&&EXAMS.some(x=>x.id===S.examId)?S.examId:EXAMS[0]&&EXAMS[0].id);drawExams();$('tlink').classList.remove('hidden');try{applyText(await jf('/api/settings'));}catch(e){offlineTexts();}
+  let cached=null;if(API){try{cached=JSON.parse(localStorage.getItem(BOOT_KEY));}catch(e){}}
+  if(cached&&cached.exams)applyBoot(cached);
+  try{
+    const c=new AbortController();setTimeout(()=>c.abort(),API?20000:2500);
+    const b=API?await jf('/api/bootstrap',{signal:c.signal}):{exams:await jf('/api/exams',{signal:c.signal}),settings:await jf('/api/settings').catch(()=>({}))};
+    if(API){try{localStorage.setItem(BOOT_KEY,JSON.stringify(b));}catch(e){}}
+    applyBoot(b);
+  }catch(e){if(!cached){CONNECT_FAIL=true;if(Q.length)offlineTexts();drawExams();}}
 }
 $('start').onclick=async()=>{
   const n=$('name').value.trim(),c=$('cls').value.trim().toUpperCase();
@@ -328,7 +340,7 @@ $('start').onclick=async()=>{
   CLS=c;
   $('err').textContent='';
   if(!SERVER){newSession(n,mode);return;}
-  $('start').disabled=true;try{await startServer(n,mode);}catch(e){$('err').textContent=e.message;}$('start').disabled=false;
+  const t0=$('start').textContent;$('start').disabled=true;$('start').textContent='⏳ Đang chuẩn bị đề...';try{await startServer(n,mode);}catch(e){$('err').textContent=e.message;}$('start').disabled=false;$('start').textContent=t0;
 };
 $('name').addEventListener('keydown',e=>{if(e.key==='Enter')$('start').click();});
 $('name').addEventListener('input',()=>drawHist($('name').value));
@@ -441,7 +453,7 @@ function pushHist(){const g=S.sub,h=hist();h.push({at:g.at,name:S.name,cls:S.cls
 async function finish(auto){
   if(S.done||S.submitting)return;
   if(S.attemptId){ // Bài thi có máy chủ: máy chủ chấm điểm, đáp án chỉ gửi về sau khi nộp
-    S.submitting=true;
+    S.submitting=true;modal('<h2>⏳ Đang nộp bài...</h2><p>Em chờ một chút và đừng đóng trang nhé.</p>');
     try{
       const j=await jf('/api/attempts/'+S.attemptId+'/submit',post({answers:S.ans})),r=j.result;
       clearInterval(tick);Q=j.questions;S.qs=Q;QS=poolOf(S);S.done=true;
