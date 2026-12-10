@@ -456,6 +456,7 @@ async function finish(auto){
     S.submitting=true;modal('<h2>⏳ Đang nộp bài...</h2><p>Em chờ một chút và đừng đóng trang nhé.</p>');
     try{
       const j=await jf('/api/attempts/'+S.attemptId+'/submit',post({answers:S.ans})),r=j.result;
+      if(r.hidden){clearInterval(tick);S.done=true;S.sub={hidden:true,at:r.at,secs:r.secs,auto:!!auto};save();closeModal();showResult();return;} // giáo viên đang ẩn kết quả
       clearInterval(tick);Q=j.questions;S.qs=Q;QS=poolOf(S);S.done=true;
       S.sub={at:r.at,auto:!!auto,secs:r.secs,pts:r.pts,max:r.max,right:r.right,wrong:r.wrong,blank:r.blank,pending:r.pending,answered:r.answered,total:r.total};
       pushHist();save();closeModal();showResult();
@@ -486,7 +487,12 @@ function feedback(pct,prev){
   if(prev!=null){m+=pct>prev?' So với lần trước của em, em đã tiến bộ rồi đấy!':pct===prev?' Em giữ vững phong độ so với lần trước.':' Em cứ bình tĩnh luyện thêm, lần sau sẽ tốt hơn.';}
   return m;
 }
+function showDone(){
+  $('s-result').innerHTML='<div class="card score"><div style="font-size:4rem" aria-hidden="true">✅</div><h2 style="margin:6px 0">Bạn đã hoàn thành bài thi</h2><p class="sub">'+esc(S.name)+' • Lớp '+esc(S.cls||'')+(S.sub.auto?' • Hết giờ, bài làm đã được tự động nộp':'')+'</p><p>Bài làm của em đã được gửi cho giáo viên.</p><div class="row" style="justify-content:center"><button class="btn" id="home" type="button">Về trang đầu</button></div></div>';
+  show('s-result');$('home').onclick=()=>{clearSave();location.reload();};
+}
 function showResult(){
+  if(S.sub&&S.sub.hidden){showDone();return;}
   QS=poolOf(S);const g=gradeAll(QS,S.ans),sub=S.sub||{secs:0};
   const ph=hist().filter(r=>norm(r.name)===norm(S.name)&&r.kind==='full'&&r.at<(sub.at||Infinity));
   const pct=g.max?g.pts/g.max*100:0,prev=ph.length&&S.kind==='full'?ph[ph.length-1].pct:null;
