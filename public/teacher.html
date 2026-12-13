@@ -90,31 +90,104 @@ function renderExams(B){const L=B.exams,I=B.info;
     else if(a==='del'&&confirm('Xóa đề này và TOÀN BỘ kết quả của đề? Không thể khôi phục.')){await api('/api/teacher/exams/'+id,{method:'DELETE'});bust();vExams();}}catch(e){say(e.message);}});}
 function save(text,name,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
 /* ---- Soạn đề ---- */
+const QNAMES={multiple_choice:'Trắc nghiệm',true_false:'Đúng/Sai',short_answer:'Trả lời ngắn',fill_blank:'Điền khuyết',matching:'Ghép đôi',ordering:'Sắp xếp',essay:'Tự luận'};
+const newId=()=>'q-'+Math.random().toString(36).slice(2,8);
+function blankQ(t){
+  const b={id:newId(),question_type:t==='image'?'multiple_choice':t,points:0.5,content:'',topic:'',difficulty_level:'Mức 1',explanation:''};
+  if(t==='multiple_choice')Object.assign(b,{options:[{label:'A',text:''},{label:'B',text:''},{label:'C',text:''}],correct_answer:'A'});
+  if(t==='image')Object.assign(b,{content:'Hình nào đúng?',options:['A','B','C','D'].map(l=>({label:l,text:''})),correct_answer:'A'});
+  if(t==='true_false')b.statements=[{text:'',correct:true},{text:'',correct:false}];
+  if(t==='short_answer')b.accepted_answers=[''];
+  if(t==='fill_blank'){b.content='Điền vào chỗ trống: ___';b.blanks=[['']];}
+  if(t==='matching'){b.content='Ghép mỗi mục bên trái với vế phù hợp bên phải.';b.pairs=[{left:'',right:''},{left:'',right:''}];}
+  if(t==='ordering'){b.content='Sắp xếp các bước theo đúng thứ tự.';b.items=['',''];}
+  return b;
+}
+function shrink(file,max){ // thu nhỏ ảnh trước khi lưu để đề nhẹ, tải nhanh
+  return new Promise((ok,no)=>{const r=new FileReader();r.onerror=()=>no(new Error('Không đọc được ảnh.'));
+    r.onload=()=>{const im=new Image();im.onerror=()=>no(new Error('Tệp này không phải ảnh hợp lệ.'));
+      im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));
+        const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',0.78));};im.src=r.result;};r.readAsDataURL(file);});
+}
+const pipe=a=>[].concat(a==null?[]:a).join(' | ');
+const unpipe=s=>String(s).split('|').map(x=>x.trim()).filter(Boolean);
+const thumb=u=>/^data:image\//.test(u||'')?'<img src="'+esc(u)+'" alt="" style="height:56px;vertical-align:middle;border-radius:6px;border:1px solid var(--line);background:#fff">':'';
+const delB=(op,k,txt)=>'<button type="button" class="alt" data-m="'+op+'" data-k="'+k+'">'+(txt||'✕')+'</button>';
+const upB=(key,txt)=>'<label class="btn alt" style="margin:0;display:inline-block">'+txt+'<input type="file" accept="image/*" hidden data-up="'+key+'"></label>';
+function typeEditor(q,i){
+  const t=q.question_type;let h='';
+  if(t==='multiple_choice'){
+    h+='<label>Phương án (chọn nút tròn cho đáp án đúng). Có thể tải hình cho từng phương án: học sinh bấm vào hình để chọn.</label>';
+    h+=q.options.map((o,k)=>'<div class="opt"><input type="radio" name="c'+i+'" data-c="'+k+'"'+(o.label===q.correct_answer?' checked':'')+'><b>'+esc(o.label)+'</b><input type="text" data-o="'+k+'" value="'+esc(o.text||'')+'" placeholder="Chữ (để trống nếu chỉ dùng hình)">'+thumb(o.image)+upB('opt:'+i+':'+k,o.image?'Đổi hình':'Tải hình')+(o.image?delB('io',k,'Bỏ hình'):'')+delB('ro',k)+'</div>').join('');
+    h+='<button type="button" class="alt" data-m="ao">+ Thêm phương án</button>';
+  }else if(t==='true_false'){
+    h+='<label>Các ý đúng/sai (học sinh chọn Đúng hoặc Sai cho từng ý)</label>'+q.statements.map((s,k)=>'<div class="opt"><input type="text" data-st="'+k+'" value="'+esc(s.text)+'" placeholder="Nội dung ý '+(k+1)+'"><select data-sv="'+k+'"><option value="1"'+(s.correct?' selected':'')+'>Đúng</option><option value="0"'+(!s.correct?' selected':'')+'>Sai</option></select>'+delB('rs',k)+'</div>').join('')+'<button type="button" class="alt" data-m="as">+ Thêm ý</button>';
+  }else if(t==='short_answer'){
+    h+='<label>Đáp án được chấp nhận (nhiều cách viết thì ngăn cách bằng dấu |)</label><input type="text" data-acc="1" style="width:100%" value="'+esc(pipe(q.accepted_answers))+'">';
+  }else if(t==='fill_blank'){
+    const mk=(String(q.content).match(/___/g)||[]).length;
+    h+='<label>Đáp án từng chỗ trống (nhiều cách viết thì ngăn cách bằng |). Trong câu có '+mk+' dấu ___, cần có đúng '+mk+' chỗ trống.</label>'+q.blanks.map((b,k)=>'<div class="opt"><b>'+(k+1)+'</b><input type="text" data-bl="'+k+'" value="'+esc(pipe(b))+'" placeholder="Đáp án chỗ trống '+(k+1)+'">'+delB('rb',k)+'</div>').join('')+'<button type="button" class="alt" data-m="ab">+ Thêm chỗ trống</button>';
+  }else if(t==='matching'){
+    h+='<label>Các cặp ghép đúng (cột phải sẽ được xáo trộn khi học sinh làm bài)</label>'+q.pairs.map((p,k)=>'<div class="opt"><input type="text" data-pl="'+k+'" value="'+esc(p.left)+'" placeholder="Vế trái '+(k+1)+'"><span>→</span><input type="text" data-pr="'+k+'" value="'+esc(p.right)+'" placeholder="Vế phải '+(k+1)+'">'+delB('rp',k)+'</div>').join('')+'<button type="button" class="alt" data-m="ap">+ Thêm cặp</button>';
+  }else if(t==='ordering'){
+    h+='<label>Các mục theo thứ tự ĐÚNG (học sinh sẽ thấy bị xáo trộn và phải sắp xếp lại)</label>'+q.items.map((x,k)=>'<div class="opt"><b>'+(k+1)+'</b><input type="text" data-it="'+k+'" value="'+esc(x)+'" placeholder="Mục '+(k+1)+'">'+delB('iu',k,'▲')+delB('id',k,'▼')+delB('ri',k)+'</div>').join('')+'<button type="button" class="alt" data-m="ai">+ Thêm mục</button>';
+  }else if(t==='essay'){
+    h+='<p class="mute">Câu tự luận do giáo viên chấm, không tính vào điểm tự động.</p>';
+  }
+  return h;
+}
 async function vEdit(){
   if(!cur){$('view').innerHTML='<div class="card">Hãy chọn "Sửa" ở một đề trong tab Đề thi.</div>';return;}
-  const e=cur,tot=e.questions.reduce((a,q)=>a+(+q.points||0),0);
+  const e=cur,tot=e.questions.reduce((a,q)=>a+(+q.points||0),0),kb=Math.round(JSON.stringify(e).length/1000);
   let h='<div class="card"><h2>Cấu hình đề</h2><div class="grid"><div><label>Tên đề</label><input id="f_title" value="'+esc(e.title)+'" style="width:100%"></div><div><label>Thời lượng (phút)</label><input type="number" id="f_dur" min="1" max="300" value="'+e.duration_min+'"></div>'+
    '<div><label>Số câu mỗi lượt (0 = tất cả '+e.questions.length+')</label><input type="number" id="f_pick" min="0" max="'+e.questions.length+'" value="'+(e.pick_count||0)+'"></div></div>'+
    '<div><label>Loại đề</label><select id="f_kind"><option value="exam"'+(e.kind!=='practice'?' selected':'')+'>Đề thi (chấm ở máy chủ, học sinh chỉ làm ở chế độ Bài thi)</option><option value="practice"'+(e.kind==='practice'?' selected':'')+'>Đề ôn tập (hiện đáp án, chỉ chế độ Ôn luyện, không lưu kết quả)</option></select></div>'+
    '<p><label style="display:inline"><input type="checkbox" id="f_sq"'+(e.shuffle_questions?' checked':'')+'> Đảo thứ tự câu hỏi</label> &nbsp; <label style="display:inline"><input type="checkbox" id="f_so"'+(e.shuffle_options?' checked':'')+'> Đảo phương án trả lời</label> &nbsp; <label style="display:inline"><input type="checkbox" id="f_pub"'+(e.published?' checked':'')+'> Mở cho học sinh</label> &nbsp; <label style="display:inline"><input type="checkbox" id="f_sr"'+(e.show_results!==false?' checked':'')+'> Cho học sinh xem điểm và đáp án sau khi nộp (đề thi)</label></p>'+
-   '<p class="mute">Tổng điểm hiện tại: <b>'+fmt(tot)+'</b> • '+e.questions.length+' câu. Đề thi chấm ở máy chủ và không gửi đáp án xuống máy học sinh; đề ôn tập gửi đáp án nên chỉ dùng để luyện tập.</p></div>';
-  e.questions.forEach((q,i)=>{h+='<div class="q" data-i="'+i+'"><div class="row" style="justify-content:space-between"><b>Câu '+(i+1)+'</b><span class="mute">'+esc(q.question_type)+' • '+esc(q.id)+'</span><span class="row"><button class="alt" data-m="up">▲</button><button class="alt" data-m="dn">▼</button><button class="bad" data-m="rm">Xóa câu</button></span></div>'+
-    '<label>Nội dung</label><textarea rows="3" data-f="content">'+esc(q.content)+'</textarea>';
-    if(q.question_type==='multiple_choice'){h+='<label>Phương án (chọn nút tròn cho đáp án đúng)</label>'+q.options.map((o,k)=>'<div class="opt"><input type="radio" name="c'+i+'" data-c="'+k+'"'+(o.label===q.correct_answer?' checked':'')+'><b>'+esc(o.label)+'</b><input type="text" data-o="'+k+'" value="'+esc(o.text)+'"><button class="alt" data-m="ro" data-k="'+k+'">✕</button></div>').join('')+'<button class="alt" data-m="ao">+ Thêm phương án</button>';}
-    else h+='<p class="mute">Dạng này chỉnh đáp án trong khung "JSON nâng cao" bên dưới.</p>';
-    h+='<div class="grid"><div><label>Điểm</label><input type="number" step="0.25" min="0" data-f="points" value="'+q.points+'"></div><div><label>Mức độ</label><input data-f="difficulty_level" value="'+esc(q.difficulty_level||'')+'"></div><div><label>Chuyên đề</label><input data-f="topic" value="'+esc(q.topic||'')+'" style="width:100%"></div></div><label>Lời giải</label><textarea rows="2" data-f="explanation">'+esc(q.explanation||'')+'</textarea></div>';});
-  h+='<div class="card"><div class="row"><button id="addq" class="alt">+ Thêm câu trắc nghiệm</button><button id="sv">Lưu đề</button><button class="alt" id="adv">JSON nâng cao</button></div><textarea id="advt" class="hidden" rows="14" style="margin-top:10px"></textarea><button id="advok" class="hidden" style="margin-top:6px">Áp dụng JSON</button></div>';
+   '<p class="mute">Tổng điểm hiện tại: <b>'+fmt(tot)+'</b> • '+e.questions.length+' câu • dung lượng đề: <b'+(kb>800?' style="color:var(--bad)"':'')+'>'+kb+' nghìn ký tự</b> (tối đa khoảng 900 nghìn khi lưu trên Google Sheets; ảnh càng nhiều đề càng nặng). Đề thi chấm ở máy chủ và không gửi đáp án xuống máy học sinh; đề ôn tập gửi đáp án nên chỉ dùng để luyện tập.</p></div>';
+  e.questions.forEach((q,i)=>{
+    h+='<div class="q" data-i="'+i+'"><div class="row" style="justify-content:space-between"><b>Câu '+(i+1)+' <span class="tag">'+esc(QNAMES[q.question_type]||q.question_type)+'</span></b><span class="mute">'+esc(q.id)+'</span><span class="row"><button class="alt" data-m="up">▲</button><button class="alt" data-m="dn">▼</button><button class="bad" data-m="rm">Xóa câu</button></span></div>'+
+      '<label>Nội dung câu hỏi</label><textarea rows="3" data-f="content">'+esc(q.content)+'</textarea>'+
+      (q.question_type==='fill_blank'?'<p class="mute">Gõ ___ (3 dấu gạch dưới) tại mỗi chỗ trống, học sinh sẽ điền ngay trong câu.</p>':'')+
+      '<div class="row" style="margin-top:6px"><span>Ảnh minh họa cho câu hỏi:</span>'+thumb(q.media&&q.media[0]&&q.media[0].data_uri)+upB('q:'+i,q.media&&q.media[0]?'Đổi ảnh':'Tải ảnh')+(q.media&&q.media[0]?delB('qi',0,'Bỏ ảnh'):'')+'</div>'+
+      typeEditor(q,i)+
+      '<div class="grid"><div><label>Điểm</label><input type="number" step="0.25" min="0" data-f="points" value="'+q.points+'"></div><div><label>Mức độ</label><input data-f="difficulty_level" value="'+esc(q.difficulty_level||'')+'"></div><div><label>Chuyên đề</label><input data-f="topic" value="'+esc(q.topic||'')+'" style="width:100%"></div></div><label>Lời giải</label><textarea rows="2" data-f="explanation">'+esc(q.explanation||'')+'</textarea></div>';
+  });
+  h+='<div class="card"><label style="margin-top:0">Thêm câu hỏi</label><div class="row">'+[['multiple_choice','Trắc nghiệm'],['image','Trắc nghiệm hình ảnh'],['matching','Ghép đôi'],['ordering','Sắp xếp thứ tự'],['fill_blank','Điền khuyết'],['true_false','Đúng/Sai'],['short_answer','Trả lời ngắn'],['essay','Tự luận']].map(([k,n])=>'<button type="button" class="alt" data-add="'+k+'">+ '+n+'</button>').join('')+'</div><div class="row" style="margin-top:12px"><button id="sv">Lưu đề</button><button class="alt" id="adv">JSON nâng cao</button></div><textarea id="advt" class="hidden" rows="14" style="margin-top:10px"></textarea><button id="advok" class="hidden" style="margin-top:6px">Áp dụng JSON</button></div>';
   $('view').innerHTML=h;$('view').oninput=$('view').onchange=mark;
   const sync=()=>{e.title=$('f_title').value;e.duration_min=+$('f_dur').value;e.pick_count=+$('f_pick').value||0;e.shuffle_questions=$('f_sq').checked;e.shuffle_options=$('f_so').checked;e.published=$('f_pub').checked;e.show_results=$('f_sr').checked;e.kind=$('f_kind').value;delete e.practice;
-    document.querySelectorAll('.q').forEach(el=>{const q=e.questions[+el.dataset.i];el.querySelectorAll('[data-f]').forEach(x=>{const f=x.dataset.f;q[f]=f==='points'?+x.value:x.value;});
-      el.querySelectorAll('[data-o]').forEach(x=>q.options[+x.dataset.o].text=x.value);const c=el.querySelector('[data-c]:checked');if(c)q.correct_answer=q.options[+c.dataset.c].label;});};
-  document.querySelectorAll('.q [data-m]').forEach(b=>b.onclick=()=>{sync();const i=+b.closest('.q').dataset.i,q=e.questions[i],m=b.dataset.m;
-    if(m==='rm'&&confirm('Xóa câu này?'))e.questions.splice(i,1);
-    else if(m==='up'&&i>0)[e.questions[i-1],e.questions[i]]=[q,e.questions[i-1]];else if(m==='dn'&&i<e.questions.length-1)[e.questions[i+1],e.questions[i]]=[q,e.questions[i+1]];
-    else if(m==='ao'){q.options.push({label:String.fromCharCode(65+q.options.length),text:''});}
-    else if(m==='ro'&&q.options.length>2){const k=+b.dataset.k,was=q.options[k].label===q.correct_answer;q.options.splice(k,1);q.options.forEach((o,j)=>o.label=String.fromCharCode(65+j));if(was)q.correct_answer='A';else if(!q.options.some(o=>o.label===q.correct_answer))q.correct_answer='A';}
-    dirty=true;vEdit();mark();});
-  $('addq').onclick=()=>{sync();e.questions.push({id:'q-'+Math.random().toString(36).slice(2,8),question_type:'multiple_choice',points:0.5,content:'',topic:'',difficulty_level:'Mức 1',options:[{label:'A',text:''},{label:'B',text:''},{label:'C',text:''}],correct_answer:'A',explanation:''});dirty=true;vEdit();mark();};
+    document.querySelectorAll('.q').forEach(el=>{const q=e.questions[+el.dataset.i];
+      el.querySelectorAll('[data-f]').forEach(x=>{const f=x.dataset.f;q[f]=f==='points'?+x.value:x.value;});
+      el.querySelectorAll('[data-o]').forEach(x=>q.options[+x.dataset.o].text=x.value);
+      const c=el.querySelector('[data-c]:checked');if(c)q.correct_answer=q.options[+c.dataset.c].label;
+      el.querySelectorAll('[data-st]').forEach(x=>q.statements[+x.dataset.st].text=x.value);
+      el.querySelectorAll('[data-sv]').forEach(x=>q.statements[+x.dataset.sv].correct=x.value==='1');
+      const ac=el.querySelector('[data-acc]');if(ac)q.accepted_answers=unpipe(ac.value);
+      el.querySelectorAll('[data-bl]').forEach(x=>q.blanks[+x.dataset.bl]=unpipe(x.value));
+      el.querySelectorAll('[data-pl]').forEach(x=>q.pairs[+x.dataset.pl].left=x.value);
+      el.querySelectorAll('[data-pr]').forEach(x=>q.pairs[+x.dataset.pr].right=x.value);
+      el.querySelectorAll('[data-it]').forEach(x=>q.items[+x.dataset.it]=x.value);});};
+  document.querySelectorAll('.q [data-m]').forEach(b=>b.onclick=()=>{sync();
+    const i=+b.closest('.q').dataset.i,q=e.questions[i],k=+(b.dataset.k||0),A=String.fromCharCode;
+    const ops={
+      rm:()=>{if(confirm('Xóa câu này?'))e.questions.splice(i,1);},
+      up:()=>{if(i>0)[e.questions[i-1],e.questions[i]]=[q,e.questions[i-1]];},
+      dn:()=>{if(i<e.questions.length-1)[e.questions[i+1],e.questions[i]]=[q,e.questions[i+1]];},
+      ao:()=>q.options.push({label:A(65+q.options.length),text:''}),
+      ro:()=>{if(q.options.length>2){const was=q.options[k].label===q.correct_answer;q.options.splice(k,1);q.options.forEach((o,j)=>o.label=A(65+j));if(was||!q.options.some(o=>o.label===q.correct_answer))q.correct_answer='A';}},
+      io:()=>{delete q.options[k].image;},
+      as:()=>q.statements.push({text:'',correct:true}),rs:()=>{if(q.statements.length>1)q.statements.splice(k,1);},
+      ab:()=>q.blanks.push(['']),rb:()=>{if(q.blanks.length>1)q.blanks.splice(k,1);},
+      ap:()=>q.pairs.push({left:'',right:''}),rp:()=>{if(q.pairs.length>2)q.pairs.splice(k,1);},
+      ai:()=>q.items.push(''),ri:()=>{if(q.items.length>2)q.items.splice(k,1);},
+      iu:()=>{if(k>0)[q.items[k-1],q.items[k]]=[q.items[k],q.items[k-1]];},
+      id:()=>{if(k<q.items.length-1)[q.items[k+1],q.items[k]]=[q.items[k],q.items[k+1]];},
+      qi:()=>{delete q.media;}};
+    ops[b.dataset.m]();dirty=true;vEdit();mark();});
+  document.querySelectorAll('[data-up]').forEach(f=>f.onchange=async()=>{const file=f.files[0];if(!file)return;sync();
+    try{const uri=await shrink(file,360),[kind,qi,k]=f.dataset.up.split(':'),q=e.questions[+qi];
+      if(kind==='opt')q.options[+k].image=uri;else q.media=[{data_uri:uri,alt_text:''}];
+      dirty=true;vEdit();mark();}catch(x){say(x.message||'Không đọc được ảnh.');}});
+  document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{sync();e.questions.push(blankQ(b.dataset.add));dirty=true;vEdit();mark();window.scrollTo({top:document.body.scrollHeight});});
   $('sv').onclick=async()=>{sync();try{await api('/api/teacher/exams/'+e.id,{method:'PUT',body:e});dirty=false;bust();say('Đã lưu đề vào máy chủ.',1);}catch(x){say(x.message);}};
   $('adv').onclick=()=>{sync();$('advt').value=JSON.stringify(e,null,1);$('advt').classList.toggle('hidden');$('advok').classList.toggle('hidden');};
   $('advok').onclick=()=>{try{cur=JSON.parse($('advt').value);dirty=true;vEdit();mark();}catch(x){say('JSON không hợp lệ.');}};
@@ -157,7 +230,7 @@ function renderSettings(B){
   $('view').innerHTML='<div class="card"><h2>Cài đặt chung</h2><p class="mute">Các nội dung này hiện ở đầu trang học sinh.</p><label for="st_title">Tiêu đề trang</label><input id="st_title" maxlength="60" style="width:100%" value="'+esc(t.title)+'" placeholder="KIỂM TRA"><label for="st_sub">Dòng giới thiệu dưới tiêu đề (môn, lớp, học kì, năm học)</label><input id="st_sub" maxlength="150" style="width:100%" value="'+esc(t.subtitle)+'" placeholder="Ví dụ: Môn Tin học lớp 3 • HỌC KÌ I – NĂM HỌC: 2026 - 2027"><label for="st_sch">Tên trường (hiện nổi bật phía trên khung hướng dẫn, kèm biểu tượng 🏫)</label><input id="st_sch" maxlength="150" style="width:100%" value="'+esc(t.school)+'" placeholder="Ví dụ: Trường Tiểu học Bình Khánh"><p><button id="st_save">Lưu cài đặt</button></p></div>';
   $('st_save').onclick=async()=>{try{await api('/api/teacher/settings',{method:'PUT',body:{title:$('st_title').value,subtitle:$('st_sub').value,school:$('st_sch').value}});bust();say('Đã lưu cài đặt.',1);}catch(e){say(e.message);}};
 }
-async function vHelp(){$('view').innerHTML='<div class="card"><h2>Hướng dẫn nhanh</h2><ol><li><b>Nhập đề:</b> tab Đề thi, chọn file JSON hoặc dán nội dung.</li><li><b>Soạn đề:</b> bấm Sửa, chỉnh câu hỏi, đáp án, điểm, thời lượng; bật đảo câu hoặc đảo phương án; đặt số câu mỗi lượt để mỗi học sinh nhận bộ câu khác nhau; bấm Lưu đề.</li><li><b>Cài đặt chung:</b> đổi tiêu đề, dòng giới thiệu (môn, lớp, năm học) và tên trường hiện ở trang học sinh.</li><li><b>Mở đề:</b> bấm Công bố để học sinh thấy đề ở trang chủ.</li><li><b>Xem kết quả:</b> tab Kết quả có điểm trung bình, tỷ lệ đúng từng câu, chuyên đề yếu và xuất CSV.</li><li>Câu tự luận luôn chờ giáo viên chấm và không tính vào điểm tự động.</li></ol>'+
+async function vHelp(){$('view').innerHTML='<div class="card"><h2>Hướng dẫn nhanh</h2><ol><li><b>Nhập đề:</b> tab Đề thi, chọn file JSON hoặc dán nội dung.</li><li><b>Soạn đề:</b> bấm Sửa, chỉnh câu hỏi, đáp án, điểm, thời lượng; bật đảo câu hoặc đảo phương án; đặt số câu mỗi lượt để mỗi học sinh nhận bộ câu khác nhau; bấm Lưu đề.</li><li><b>Cài đặt chung:</b> đổi tiêu đề, dòng giới thiệu (môn, lớp, năm học) và tên trường hiện ở trang học sinh.</li><li><b>Các dạng câu hỏi:</b> trắc nghiệm (có thể dùng hình cho từng phương án, học sinh bấm vào hình để chọn), ghép đôi, sắp xếp thứ tự, điền khuyết (gõ ___ tại chỗ trống), đúng/sai nhiều ý, trả lời ngắn, tự luận (giáo viên chấm). Dùng các nút "+ Thêm câu hỏi" ở cuối trang Soạn đề. Ảnh tải lên được thu nhỏ tự động.</li><li><b>Mở đề:</b> bấm Công bố để học sinh thấy đề ở trang chủ.</li><li><b>Xem kết quả:</b> tab Kết quả có điểm trung bình, tỷ lệ đúng từng câu, chuyên đề yếu và xuất CSV.</li><li>Câu tự luận luôn chờ giáo viên chấm và không tính vào điểm tự động.</li></ol>'+
   '<h2>Bảo mật và dữ liệu cá nhân</h2><ul><li>Đáp án chính thức chỉ nằm ở máy chủ trong chế độ Bài thi; chế độ Ôn luyện gửi đáp án xuống máy học sinh nên không dùng để kiểm tra chính thức.</li><li>Khuyến nghị học sinh dùng mã số hoặc biệt danh thay vì họ tên đầy đủ.</li><li>Chỉ lưu tên/mã, đáp án, điểm và thời gian. Xóa theo học sinh hoặc theo thời hạn lưu ở tab Kết quả.</li><li>Mật khẩu giáo viên đặt bằng biến môi trường, đăng nhập sai 5 lần sẽ bị khóa 10 phút, phiên hết hạn sau 8 giờ.</li></ul></div>';}
 if(API)fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({method:'GET',path:'/api/health'})}).catch(()=>{}); // làm nóng máy chủ Google trong lúc giáo viên gõ mật khẩu
 if(TOK)start();
