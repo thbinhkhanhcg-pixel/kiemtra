@@ -122,12 +122,12 @@ h1{word-break:break-word}.rcol{display:flex;flex-direction:column;gap:14px}.rcol
 .mcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:14px 0 6px}.mcard{position:relative;border:2px solid var(--line);border-radius:12px;padding:10px 8px 8px;text-align:center;background:var(--bg);display:flex;flex-direction:column;align-items:center;gap:6px}
 .mbadge{position:absolute;top:-10px;left:-8px;width:28px;height:28px;border-radius:50%;background:var(--pri);color:#fff;font-weight:900;display:grid;place-items:center}.oimg.sm2{max-height:72px;max-width:120px;vertical-align:middle;margin-right:8px}
 
-.mt2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}.mcol{display:flex;flex-direction:column;gap:12px}
-.mcd{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:64px;padding:12px 10px;border-radius:14px;border:3px solid var(--line);background:var(--card);text-align:center;font-weight:700;line-height:1.3}
+.mt2{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:14px 16px;margin:14px 0;align-items:stretch}
+.mcd{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:84px;height:100%;padding:12px 10px;border-radius:14px;border:3px solid var(--line);background:var(--card);text-align:center;font-weight:700;line-height:1.3}
 .mcd:hover:not(:disabled){border-color:var(--pri)}.mcd.paired{border-color:var(--c);background:color-mix(in srgb,var(--c) 12%,var(--card))}
 .mcd.on{border-color:var(--sun);box-shadow:0 0 0 4px rgba(255,200,61,.55)}.mcd.mok{border-color:var(--ok)}.mcd.mno{border-color:var(--bad)}.mcd:disabled{cursor:default;color:inherit}
 .mnum{position:absolute;top:-11px;left:-9px;min-width:28px;height:28px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;font-weight:900;font-size:.95rem;box-shadow:0 2px 0 rgba(0,0,0,.15)}
-.mcd .oimg{max-height:110px}
+.mcd .oimg{max-height:96px;max-width:100%;object-fit:contain}
 @media print{.top,.nav,.row,.btn{display:none!important}body{background:#fff}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -458,10 +458,11 @@ function inputsHTML(q,a,lk){
     const used={};L.forEach((_,i)=>{const v=arr[i];if(v!==''&&v!=null)used[v]=i;});
     const on=(s2,i)=>mSel&&mSel.q===q.id&&mSel.side===s2&&mSel.idx===i?' on':'';
     const left=L.map((l,i)=>{const v=arr[i],has=v!==''&&v!=null,ok=lk&&ord&&has&&String(ord[+v])===String(i);
-      return '<button type="button" class="mcd mleft'+(has?' paired':'')+on('L',i)+(lk?(ok?' mok':' mno'):'')+'" data-mlf="'+i+'" style="--c:'+COL[i%8]+'"'+d+'>'+(has?'<span class="mnum">'+(i+1)+'</span>':'')+imgTag(LI[i],'oimg')+(l?'<span>'+esc(l)+'</span>':'')+'</button>';}).join('');
+      return '<button type="button" class="mcd mleft'+(has?' paired':'')+on('L',i)+(lk?(ok?' mok':' mno'):'')+'" data-mlf="'+i+'" style="--c:'+COL[i%8]+'"'+d+'>'+(has?'<span class="mnum">'+(i+1)+'</span>':'')+imgTag(LI[i],'oimg')+(l?'<span>'+esc(l)+'</span>':'')+'</button>';});
     const right=R.map((r,k)=>{const i=used[k],has=i!==undefined;
-      return '<button type="button" class="mcd mright'+(has?' paired':'')+on('R',k)+'" data-mrt="'+k+'" style="--c:'+(has?COL[i%8]:'var(--line)')+'"'+d+'>'+(has?'<span class="mnum">'+(i+1)+'</span>':'')+imgTag(RI[k],'oimg')+(r?'<span>'+esc(r)+'</span>':'')+'</button>';}).join('');
-    return '<p class="note">Bấm vào một ô bên trái, rồi bấm vào ô bên phải để ghép thành cặp. Hai ô đã ghép có cùng màu và cùng số. Muốn đổi, bấm vào ô đã ghép rồi chọn lại.</p><div class="mt2"><div class="mcol">'+left+'</div><div class="mcol">'+right+'</div></div>'+(lk?'':'<button type="button" class="btn alt sm" id="mclr">↺ Ghép lại từ đầu</button>');
+      return '<button type="button" class="mcd mright'+(has?' paired':'')+on('R',k)+'" data-mrt="'+k+'" style="--c:'+(has?COL[i%8]:'var(--line)')+'"'+d+'>'+(has?'<span class="mnum">'+(i+1)+'</span>':'')+imgTag(RI[k],'oimg')+(r?'<span>'+esc(r)+'</span>':'')+'</button>';});
+    const cells=L.map((_,k)=>left[k]+(right[k]||'<span></span>')).join('');
+    return '<p class="note">Bấm vào một ô bên trái, rồi bấm vào ô bên phải để ghép thành cặp. Hai ô đã ghép có cùng màu và cùng số. Muốn đổi, bấm vào ô đã ghép rồi chọn lại.</p><div class="mt2">'+cells+'</div>'+(lk?'':'<button type="button" class="btn alt sm" id="mclr">↺ Ghép lại từ đầu</button>');
   }
   if(t==='ordering'){
     const sh=oShown(q),n=sh.length,saved=Array.isArray(a)&&a.length===n,cur=saved?a:sh.map((_,i)=>i);
