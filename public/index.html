@@ -121,6 +121,13 @@ h1{word-break:break-word}.rcol{display:flex;flex-direction:column;gap:14px}.rcol
 
 .mcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:14px 0 6px}.mcard{position:relative;border:2px solid var(--line);border-radius:12px;padding:10px 8px 8px;text-align:center;background:var(--bg);display:flex;flex-direction:column;align-items:center;gap:6px}
 .mbadge{position:absolute;top:-10px;left:-8px;width:28px;height:28px;border-radius:50%;background:var(--pri);color:#fff;font-weight:900;display:grid;place-items:center}.oimg.sm2{max-height:72px;max-width:120px;vertical-align:middle;margin-right:8px}
+
+.mt2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}.mcol{display:flex;flex-direction:column;gap:12px}
+.mcd{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:64px;padding:12px 10px;border-radius:14px;border:3px solid var(--line);background:var(--card);text-align:center;font-weight:700;line-height:1.3}
+.mcd:hover:not(:disabled){border-color:var(--pri)}.mcd.paired{border-color:var(--c);background:color-mix(in srgb,var(--c) 12%,var(--card))}
+.mcd.on{border-color:var(--sun);box-shadow:0 0 0 4px rgba(255,200,61,.55)}.mcd.mok{border-color:var(--ok)}.mcd.mno{border-color:var(--bad)}.mcd:disabled{cursor:default;color:inherit}
+.mnum{position:absolute;top:-11px;left:-9px;min-width:28px;height:28px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;font-weight:900;font-size:.95rem;box-shadow:0 2px 0 rgba(0,0,0,.15)}
+.mcd .oimg{max-height:110px}
 @media print{.top,.nav,.row,.btn{display:none!important}body{background:#fff}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -277,6 +284,7 @@ const poolOf=s=>s.pool?Q.filter(q=>s.pool.includes(q.id)):Q;
 /* ---------- hiển thị đáp án ---------- */
 const optTxt=(q,l)=>{const o=(q.options||[]).find(x=>x.label===l);return o?l+'. '+o.text:String(l);};
 const mLefts=q=>q.lefts||(q.pairs||[]).map(p=>p.left);
+let mSel=null; // ô đang được chọn khi ghép đôi (chỉ là trạng thái giao diện)
 const mLeftImgs=q=>q.lefts_img||(q.pairs||[]).map(p=>p.left_image||'');
 const mRightImgs=q=>q.rights_img||(q.rights_order||(q.pairs||[]).map((_,i)=>i)).map(i=>(q.pairs[i].right_image||''));
 const mRights=q=>q.rights||(q.rights_order||(q.pairs||[]).map((_,i)=>i)).map(i=>q.pairs[i].right);
@@ -445,13 +453,15 @@ function inputsHTML(q,a,lk){
   if(t==='short_answer') return '<input type="text" class="ti" data-i="" value="'+esc(a||'')+'" placeholder="Em viết câu trả lời..."'+d+'>';
   if(t==='fill_blank'){if(isInline(q))return '';return (q.blanks||[q.correct_answer]).map((b,i)=>'<input type="text" class="ti" data-i="'+i+'" value="'+esc((a||[])[i]||'')+'" placeholder="Chỗ trống '+(i+1)+'" style="margin-bottom:8px"'+d+'>').join('');}
   if(t==='essay') return '<textarea class="ti" rows="6" data-i="" placeholder="Em trình bày bài làm ở đây...">'+esc(a||'')+'</textarea><p class="note">Câu này do giáo viên chấm điểm.</p>';
-  if(t==='matching'){
-    const L=mLefts(q),R=mRights(q),LI=mLeftImgs(q),RI=mRightImgs(q),ord=q.rights_order,img=LI.some(Boolean)||RI.some(Boolean),A=String.fromCharCode;
-    const rows=L.map((l,i)=>{const v=(a||[])[i],ok=lk&&ord&&String(ord[+v])===String(i);
-      const sel='<select class="sel msel" data-mt="'+i+'" aria-label="Ghép mục '+(i+1)+'"'+d+'><option value="">— chọn —</option>'+R.map((r,k)=>'<option value="'+k+'"'+(String(v)===String(k)?' selected':'')+'>'+(img?A(65+k):esc(r))+'</option>').join('')+'</select>';
-      return '<div class="mrow"><span class="ml">'+imgTag(LI[i],'oimg sm2')+esc(l)+'</span><span class="ma">→</span>'+sel+(lk?(ok?'<span class="mk ok">✔</span>':'<span class="mk no">✘</span>'):'')+'</div>';}).join('');
-    if(!img)return '<p class="note">Chọn vế bên phải phù hợp với từng mục bên trái.</p>'+rows;
-    return '<p class="note">Nhìn các vế bên phải (có chữ cái A, B, C...), rồi chọn chữ cái phù hợp với từng mục bên trái.</p>'+rows+'<div class="mcards">'+R.map((r,k)=>'<div class="mcard"><span class="mbadge">'+A(65+k)+'</span>'+imgTag(RI[k],'oimg')+(r?'<span>'+esc(r)+'</span>':'')+'</div>').join('')+'</div>';
+  if(t==='matching'){ // ghép bằng cách bấm: ô bên trái rồi ô bên phải; cặp đã ghép cùng màu và cùng số
+    const L=mLefts(q),R=mRights(q),LI=mLeftImgs(q),RI=mRightImgs(q),ord=q.rights_order,arr=Array.isArray(a)?a:[],COL=['#2f6fed','#12a36b','#ff8a1f','#a855f7','#e5484d','#0ea5e9','#d97706','#14b8a6'];
+    const used={};L.forEach((_,i)=>{const v=arr[i];if(v!==''&&v!=null)used[v]=i;});
+    const on=(s2,i)=>mSel&&mSel.q===q.id&&mSel.side===s2&&mSel.idx===i?' on':'';
+    const left=L.map((l,i)=>{const v=arr[i],has=v!==''&&v!=null,ok=lk&&ord&&has&&String(ord[+v])===String(i);
+      return '<button type="button" class="mcd mleft'+(has?' paired':'')+on('L',i)+(lk?(ok?' mok':' mno'):'')+'" data-mlf="'+i+'" style="--c:'+COL[i%8]+'"'+d+'>'+(has?'<span class="mnum">'+(i+1)+'</span>':'')+imgTag(LI[i],'oimg')+(l?'<span>'+esc(l)+'</span>':'')+'</button>';}).join('');
+    const right=R.map((r,k)=>{const i=used[k],has=i!==undefined;
+      return '<button type="button" class="mcd mright'+(has?' paired':'')+on('R',k)+'" data-mrt="'+k+'" style="--c:'+(has?COL[i%8]:'var(--line)')+'"'+d+'>'+(has?'<span class="mnum">'+(i+1)+'</span>':'')+imgTag(RI[k],'oimg')+(r?'<span>'+esc(r)+'</span>':'')+'</button>';}).join('');
+    return '<p class="note">Bấm vào một ô bên trái, rồi bấm vào ô bên phải để ghép thành cặp. Hai ô đã ghép có cùng màu và cùng số. Muốn đổi, bấm vào ô đã ghép rồi chọn lại.</p><div class="mt2"><div class="mcol">'+left+'</div><div class="mcol">'+right+'</div></div>'+(lk?'':'<button type="button" class="btn alt sm" id="mclr">↺ Ghép lại từ đầu</button>');
   }
   if(t==='ordering'){
     const sh=oShown(q),n=sh.length,saved=Array.isArray(a)&&a.length===n,cur=saved?a:sh.map((_,i)=>i);
@@ -469,7 +479,7 @@ function inputsHTML(q,a,lk){
   return hasImg?'<div class="imgopts">'+body+'</div>':body;
 }
 function render(){
-  const q=QS[S.cur],i=S.cur,a=S.ans[q.id],lk=lockedQ(q);
+  const q=QS[S.cur],i=S.cur,a=S.ans[q.id],lk=lockedQ(q);if(mSel&&mSel.q!==q.id)mSel=null;
   let h='<div class="qhead"><span class="qno">Câu '+(i+1)+'/'+QS.length+'</span><button class="markb" id="mark" type="button" aria-pressed="'+!!S.marks[q.id]+'">⚑ '+(S.marks[q.id]?'Đã đánh dấu':'Đánh dấu xem lại')+'</button></div><div class="qtext">'+qBody(q,a,lk)+'</div>';
   (q.media||[]).forEach(m=>{if(/^data:image\//.test(m.data_uri||''))h+='<img class="qimg" src="'+esc(m.data_uri)+'" alt="'+esc(m.alt_text||'Hình minh họa')+'" width="'+(m.width||150)+'" height="'+(m.height||150)+'">';});
   (q.tables||[]).forEach(t=>{const rows=Array.isArray(t)?t:(t.rows||[]);if(rows.length)h+='<div class="tbl"><table>'+rows.map(r=>'<tr>'+(Array.isArray(r)?r:Object.values(r)).map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</table></div>';});
@@ -493,6 +503,18 @@ function render(){
     if(i>=0)arr.splice(i,1);else arr.push(b.dataset.ml);arr.sort();
     if(!arr.length){if(lockedQ(q)||S.done)return;delete S.ans[q.id];save();render();return;}
     setAns(q,arr);});
+  document.querySelectorAll('[data-mlf],[data-mrt]').forEach(b=>b.onclick=()=>{
+    const side=b.dataset.mlf!==undefined?'L':'R',idx=+(side==='L'?b.dataset.mlf:b.dataset.mrt),n=mLefts(q).length,arr=Array.isArray(S.ans[q.id])?S.ans[q.id].slice():[];
+    for(let j=0;j<n;j++)if(arr[j]==null)arr[j]='';
+    const upd=()=>{if(arr.every(x=>x===''))delete S.ans[q.id];else S.ans[q.id]=arr;save();};
+    if(!mSel||mSel.q!==q.id||mSel.side===side){ // chọn ô này; nếu ô đã ghép thì gỡ cặp để ghép lại
+      if(side==='L'&&arr[idx]!==''){arr[idx]='';upd();}
+      if(side==='R'){const i=arr.findIndex(x=>String(x)===String(idx));if(i>=0){arr[i]='';upd();}}
+      mSel={q:q.id,side,idx};render();return;}
+    const li=side==='L'?idx:mSel.idx,rk=side==='R'?idx:mSel.idx;
+    for(let j=0;j<n;j++)if(String(arr[j])===String(rk))arr[j]=''; // mỗi ô bên phải chỉ ghép một lần
+    arr[li]=String(rk);upd();mSel=null;render();});
+  if($('mclr'))$('mclr').onclick=()=>{delete S.ans[q.id];mSel=null;save();render();};
   document.querySelectorAll('[data-mt]').forEach(el=>el.onchange=()=>{
     const n=mLefts(q).length,arr=Array.isArray(S.ans[q.id])?S.ans[q.id].slice():[];for(let j=0;j<n;j++)if(arr[j]==null)arr[j]='';
     arr[+el.dataset.mt]=el.value;if(arr.every(x=>x===''))delete S.ans[q.id];else S.ans[q.id]=arr;
