@@ -128,6 +128,18 @@ h1{word-break:break-word}.rcol{display:flex;flex-direction:column;gap:14px}.rcol
 .mcd.on{border-color:var(--sun);box-shadow:0 0 0 4px rgba(255,200,61,.55)}.mcd.mok{border-color:var(--ok)}.mcd.mno{border-color:var(--bad)}.mcd:disabled{cursor:default;color:inherit}
 .mnum{position:absolute;top:-11px;left:-9px;min-width:28px;height:28px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;font-weight:900;font-size:.95rem;box-shadow:0 2px 0 rgba(0,0,0,.15)}
 .mcd .oimg{max-height:96px;max-width:100%;object-fit:contain}
+
+.tfl{display:flex;flex-direction:column;gap:12px;margin:10px 0 14px}
+.tfr{display:grid;grid-template-columns:auto 1fr auto;gap:8px 14px;align-items:center;padding:12px 14px;border:3px solid var(--line);border-radius:16px;background:var(--card)}
+.tfr.done{background:var(--bg)}.tfr.tok{border-color:var(--ok)}.tfr.tno{border-color:var(--bad)}
+.tfn{width:36px;height:36px;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:900;font-size:1.05rem;text-transform:uppercase}
+.tft{font-size:1.08rem;font-weight:600;line-height:1.4}
+.tfb{display:flex;gap:10px}
+.tfx{min-width:116px;padding:10px 16px;border-radius:12px;border:3px solid var(--line);background:var(--card);font-weight:800;font-size:1rem;color:var(--ink);cursor:pointer;transition:transform .08s,background .1s}
+.tfx:active:not(:disabled){transform:translateY(2px)}.tfx.yes:hover:not(:disabled){border-color:var(--ok)}.tfx.no:hover:not(:disabled){border-color:var(--bad)}
+.tfx.yes.on{background:var(--ok);border-color:var(--ok);color:#fff}.tfx.no.on{background:var(--bad);border-color:var(--bad);color:#fff}.tfx:disabled{cursor:default}
+.tfa{grid-column:2/-1;color:var(--bad);font-weight:700;font-size:.92rem}
+@media(max-width:640px){.tfr{grid-template-columns:auto 1fr}.tfb{grid-column:1/-1}.tfx{flex:1;min-width:0}.tfa{grid-column:1/-1}}
 @media print{.top,.nav,.row,.btn{display:none!important}body{background:#fff}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -448,8 +460,16 @@ function clock(){
 const lockedQ=q=>S.mode==='practice'&&S.checked[q.id]&&T(q)!=='essay';
 function inputsHTML(q,a,lk){
   const t=T(q),d=lk?' disabled':'';
-  if(t==='true_false'&&q.statements)
-    return q.statements.map((s,i)=>'<div class="tf"><span>'+esc(s.text)+'</span><span class="tfb">'+[true,false].map(v=>'<button type="button" class="opt'+((a||{})[i]===v?' sel':'')+'" data-tf="'+i+'" data-v="'+v+'"'+d+'>'+(v?'Đúng':'Sai')+'</button>').join('')+'</span></div>').join('');
+  if(t==='true_false'&&q.statements){ // mỗi ý là một thẻ: chữ cái a, b, c + nội dung + hai nút Đúng/Sai cùng cỡ
+    const v=a||{};
+    return '<p class="note">Với mỗi ý, em chọn <b>Đúng</b> hoặc <b>Sai</b>.</p><div class="tfl">'+q.statements.map((s,i)=>{
+      const cur=v[i],has=cur===true||cur===false,known=lk&&s.correct!==undefined,ok=known&&cur===!!s.correct;
+      return '<div class="tfr'+(has?' done':'')+(known?(ok?' tok':' tno'):'')+'"><span class="tfn" aria-hidden="true">'+String.fromCharCode(97+i)+'</span><span class="tft">'+esc(s.text)+'</span>'+
+        '<span class="tfb" role="group" aria-label="Ý '+String.fromCharCode(97+i)+'">'+
+        '<button type="button" class="tfx yes'+(cur===true?' on':'')+'" data-tf="'+i+'" data-v="true" aria-pressed="'+(cur===true)+'"'+d+'><span aria-hidden="true">✔</span> Đúng</button>'+
+        '<button type="button" class="tfx no'+(cur===false?' on':'')+'" data-tf="'+i+'" data-v="false" aria-pressed="'+(cur===false)+'"'+d+'><span aria-hidden="true">✘</span> Sai</button></span>'+
+        (known&&!ok?'<span class="tfa">Đáp án đúng: '+(s.correct?'Đúng':'Sai')+'</span>':'')+'</div>';}).join('')+'</div>';
+  }
   if(t==='short_answer') return '<input type="text" class="ti" data-i="" value="'+esc(a||'')+'" placeholder="Em viết câu trả lời..."'+d+'>';
   if(t==='fill_blank'){if(isInline(q))return '';return (q.blanks||[q.correct_answer]).map((b,i)=>'<input type="text" class="ti" data-i="'+i+'" value="'+esc((a||[])[i]||'')+'" placeholder="Chỗ trống '+(i+1)+'" style="margin-bottom:8px"'+d+'>').join('');}
   if(t==='essay') return '<textarea class="ti" rows="6" data-i="" placeholder="Em trình bày bài làm ở đây...">'+esc(a||'')+'</textarea><p class="note">Câu này do giáo viên chấm điểm.</p>';
