@@ -143,6 +143,11 @@ h1{word-break:break-word}.rcol{display:flex;flex-direction:column;gap:14px}.rcol
 .tfx.yes.on{background:var(--ok);border-color:var(--ok);color:#fff}.tfx.no.on{background:var(--bad);border-color:var(--bad);color:#fff}.tfx:disabled{cursor:default}
 .tfa{grid-column:2/-1;color:var(--bad);font-weight:700;font-size:.92rem}
 @media(max-width:640px){.tfr{grid-template-columns:auto 1fr}.tfb{grid-column:1/-1}.tfx{flex:1;min-width:0}.tfa{grid-column:1/-1}}
+
+.mt2.mimg{grid-auto-rows:var(--mh,176px);--mh:176px}
+.mt2.mimg .mcd{height:var(--mh);padding:8px}
+.mt2.mimg .mcd .oimg{height:calc(var(--mh) - 30px);width:auto;max-width:100%;max-height:none;object-fit:contain;margin:0}
+@media(max-width:640px){.mt2.mimg{--mh:150px}}
 @media print{.top,.nav,.row,.btn{display:none!important}body{background:#fff}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -486,7 +491,7 @@ function inputsHTML(q,a,lk){
     const right=R.map((r,k)=>{const i=used[k],has=i!==undefined;
       return '<button type="button" class="mcd mright'+(has?' paired':'')+on('R',k)+'" data-mrt="'+k+'" style="--c:'+(has?COL[i%8]:'var(--line)')+'"'+d+'>'+(has?'<span class="mnum">'+(i+1)+'</span>':'')+imgTag(RI[k],'oimg')+(r?'<span>'+esc(r)+'</span>':'')+'</button>';});
     const cells=L.map((_,k)=>left[k]+(right[k]||'<span></span>')).join('');
-    return '<p class="note">Bấm vào một ô bên trái, rồi bấm vào ô bên phải để ghép thành cặp. Hai ô đã ghép có cùng màu và cùng số. Muốn đổi, bấm vào ô đã ghép rồi chọn lại.</p><div class="mt2">'+cells+'</div>'+(lk?'':'<button type="button" class="btn alt sm" id="mclr">↺ Ghép lại từ đầu</button>');
+    return '<p class="note">Bấm vào một ô bên trái, rồi bấm vào ô bên phải để ghép thành cặp. Hai ô đã ghép có cùng màu và cùng số. Muốn đổi, bấm vào ô đã ghép rồi chọn lại.</p><div class="mt2'+(LI.some(Boolean)||RI.some(Boolean)?' mimg':'')+'">'+cells+'</div>'+(lk?'':'<button type="button" class="btn alt sm" id="mclr">↺ Ghép lại từ đầu</button>');
   }
   if(t==='ordering'){
     const sh=oShown(q),n=sh.length,saved=Array.isArray(a)&&a.length===n,cur=saved?a:sh.map((_,i)=>i);
