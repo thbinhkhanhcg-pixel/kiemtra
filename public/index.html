@@ -56,7 +56,10 @@ input[type=text]:focus{border-color:var(--pri);outline:none}
 .qhead{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
 .qno{font-weight:900;font-size:1.25rem;background:var(--sun);color:#3a2a00;padding:3px 14px;border-radius:99px}
 .qtext{font-size:1.2rem;font-weight:600;margin:6px 0 14px}
-.qimg{display:block;margin:0 auto 14px;max-width:min(100%,280px);height:auto;border-radius:14px;border:2px solid var(--line);background:#fff}
+.qimg{display:block;margin:0 auto 14px;width:min(100%,520px);max-height:62vh;object-fit:contain;height:auto;border-radius:14px;border:2px solid var(--line);background:#fff;cursor:zoom-in}
+.qimg.z-sm{width:min(100%,280px)}.qimg.z-md{width:min(100%,400px)}.qimg.z-lg{width:min(100%,520px)}.qimg.z-xl{width:min(100%,720px)}
+.zoomov{position:fixed;inset:0;background:rgba(10,20,45,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;z-index:40;cursor:zoom-out}
+.zoomov img{max-width:96vw;max-height:82vh;background:#fff;border-radius:14px;object-fit:contain}
 .tbl{overflow-x:auto;margin:0 0 14px}.tbl table{border-collapse:collapse;min-width:60%}.tbl td,.tbl th{border:2px solid var(--line);padding:6px 12px}
 .formula{font-family:"Cambria Math","STIX Two Math",Georgia,serif;font-style:italic;display:block;text-align:center;font-size:1.3rem;margin:8px 0}
 .opt{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;padding:13px 14px;margin:0 0 10px;border-radius:14px;background:var(--card);border:3px solid var(--line);transition:border-color .1s,background .1s}
@@ -205,6 +208,7 @@ h1{word-break:break-word}.rcol{display:flex;flex-direction:column;gap:14px}.rcol
 <section id="s-result" class="hidden"></section>
 </div>
 
+<div class="zoomov hidden" id="zoom" role="dialog" aria-label="Xem hình lớn"><img id="zimg" alt=""><button type="button" class="btn sun" id="zx">✕ Đóng</button></div>
 <div class="ov hidden" id="ov"><div class="card modal" role="dialog" aria-modal="true" id="modal"></div></div>
 
 <script src="config.js"></script>
@@ -502,7 +506,7 @@ function inputsHTML(q,a,lk){
 function render(){
   const q=QS[S.cur],i=S.cur,a=S.ans[q.id],lk=lockedQ(q);if(mSel&&mSel.q!==q.id)mSel=null;
   let h='<div class="qhead"><span class="qno">Câu '+(i+1)+'/'+QS.length+'</span><button class="markb" id="mark" type="button" aria-pressed="'+!!S.marks[q.id]+'">⚑ '+(S.marks[q.id]?'Đã đánh dấu':'Đánh dấu xem lại')+'</button></div><div class="qtext">'+qBody(q,a,lk)+'</div>';
-  (q.media||[]).forEach(m=>{if(/^data:image\//.test(m.data_uri||''))h+='<img class="qimg" src="'+esc(m.data_uri)+'" alt="'+esc(m.alt_text||'Hình minh họa')+'" width="'+(m.width||150)+'" height="'+(m.height||150)+'">';});
+  (q.media||[]).forEach(m=>{if(/^data:image\//.test(m.data_uri||'')){const z=['sm','md','lg','xl'].indexOf(m.size)>=0?m.size:'lg';h+='<img class="qimg z-'+z+'" src="'+esc(m.data_uri)+'" alt="'+esc(m.alt_text||'Hình minh họa')+'" data-zoom="1" tabindex="0" role="button" title="Bấm để xem hình lớn">';}});
   (q.tables||[]).forEach(t=>{const rows=Array.isArray(t)?t:(t.rows||[]);if(rows.length)h+='<div class="tbl"><table>'+rows.map(r=>'<tr>'+(Array.isArray(r)?r:Object.values(r)).map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</table></div>';});
   (q.formulas||[]).forEach(f=>{h+='<span class="formula">'+esc(typeof f==='string'?f:(f.text||f.latex||''))+'</span>';});
   h+=inputsHTML(q,a,lk);
@@ -652,8 +656,14 @@ function showResult(){
   $('fa').onclick=()=>document.querySelectorAll('#rvs .rv').forEach(x=>x.classList.remove('hidden'));
   $('fw').onclick=()=>document.querySelectorAll('#rvs .rv').forEach(x=>x.classList.toggle('hidden',x.dataset.ok==='true'));
 }
+document.addEventListener('click',e=>{ // bấm vào hình minh họa để xem lớn, bấm bất kì đâu để đóng
+  const t=e.target.closest?e.target.closest('[data-zoom]'):null;
+  if(t){$('zimg').src=t.src;$('zoom').classList.remove('hidden');}else if(e.target.closest&&e.target.closest('#zoom'))$('zoom').classList.add('hidden');});
+document.addEventListener('keydown',e=>{const z=$('zoom');
+  if(!z.classList.contains('hidden')){if(e.key==='Escape'||e.key==='Enter'||e.key===' '){e.preventDefault();z.classList.add('hidden');}return;}
+  if((e.key==='Enter'||e.key===' ')&&e.target.dataset&&e.target.dataset.zoom){e.preventDefault();e.target.click();}});
 document.addEventListener('keydown',e=>{
-  if($('s-exam').classList.contains('hidden')||!$('ov').classList.contains('hidden')||/INPUT|TEXTAREA/.test(e.target.tagName))return;
+  if($('s-exam').classList.contains('hidden')||!$('ov').classList.contains('hidden')||!$('zoom').classList.contains('hidden')||/INPUT|TEXTAREA/.test(e.target.tagName))return;
   if(e.key==='ArrowRight')go(S.cur+1);else if(e.key==='ArrowLeft')go(S.cur-1);
   else{const l=e.key.toUpperCase(),q=QS[S.cur];if(T(q)==='multiple_choice'&&(q.options||[]).some(o=>o.label===l))setAns(q,l);else if(T(q)==='multi_choice'){const bt=document.querySelector('[data-ml="'+l+'"]');if(bt)bt.click();}}
 });
