@@ -108,7 +108,7 @@ input[type=text]:focus{border-color:var(--pri);outline:none}
 .rv.hidden{display:none}
 #exams .exam{margin-bottom:8px;cursor:pointer}.exam[aria-pressed=false]{border-color:var(--line)}
 select.sel{width:100%;font:inherit;font-weight:700;padding:12px 14px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
-.mode:disabled{opacity:.45;cursor:not-allowed}.row2{display:grid;grid-template-columns:1fr 130px;gap:10px}
+.mode:disabled{opacity:.45;cursor:not-allowed}.row2{display:grid;grid-template-columns:1fr 160px;gap:10px}
 h1{word-break:break-word}.rcol{display:flex;flex-direction:column;gap:14px}.rcol .guide{flex:1;position:relative;padding-bottom:50px}
 .school{display:flex;align-items:center;justify-content:center;text-align:center;gap:14px;padding:14px 20px;border-radius:var(--r);color:#fff;font-weight:900;font-size:clamp(1.25rem,3.4vw,1.9rem);line-height:1.2;letter-spacing:.02em;text-transform:uppercase;background:linear-gradient(135deg,#2f6fed,#7c4dff);box-shadow:0 5px 0 rgba(47,111,237,.3)}
 .school .si{font-size:2.2rem;flex:none}
@@ -163,7 +163,7 @@ h1{word-break:break-word}.rcol{display:flex;flex-direction:column;gap:14px}.rcol
     <div class="card">
       <div class="fld row2"><div><label class="f" for="name">Em tên là gì?</label>
         <input type="text" id="name" maxlength="40" autocomplete="off" placeholder="Ví dụ: Nguyễn Minh An"></div>
-        <div><label class="f" for="cls">Lớp</label><input type="text" id="cls" maxlength="12" autocomplete="off" placeholder="Ví dụ: 3.1"></div></div>
+        <div><label class="f" for="cls">Lớp</label><select id="cls" class="sel" aria-label="Lớp"><option value="">— chọn lớp —</option></select></div></div>
       <div class="fld"><label class="f">Chọn đề thi</label>
         <div id="exams"></div></div>
       <div class="fld"><label class="f">Chọn chế độ</label>
@@ -361,7 +361,7 @@ function newSession(name,m,pool,extra){
   S=Object.assign({name,cls:CLS,base:(extra&&extra.base)||m,mode:m,kind:full?'full':'retry',pool:pool||null,ans:{},marks:{},checked:{},cur:0,startAt:Date.now(),endAt:full?Date.now()+DUR*1000:null,done:false,sub:null,qs:Q,dur:DUR},extra||{});
   save();begin();
 }
-let SERVER=false,EXAMS=[],EXAM_ID=null,hold=false,CLS='',CONNECT_FAIL=false;
+let SERVER=false,EXAMS=[],EXAM_ID=null,hold=false,CLS='',CONNECT_FAIL=false,CLASSES=8;
 async function jf(url,opt){opt=opt||{};
   if(!API){const r=await fetch(url,opt);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('Lỗi '+r.status));return j;}
   // Chế độ Google Apps Script: mọi lệnh gửi dạng text/plain để trình duyệt không cần bước kiểm tra CORS phụ
@@ -380,14 +380,20 @@ function applyKind(k){ // khóa chế độ theo loại đề
   else if(k==='practice'){setMode('practice');ex.disabled=true;$('modeNote').textContent='🔒 Đề ôn tập chỉ làm ở chế độ Ôn luyện.';}
   else $('modeNote').textContent='';
 }
+const gradeOf=e=>{if(!e)return null;const g=String(e.grade||'').match(/[2-5]/);if(g)return g[0];const m=String(e.title||'').match(/(?:^|[^\d])([2-5])(?![\d])/);return m?m[1]:null;};
+function drawClasses(e){ // ô Lớp: chỉ hiện các lớp của khối đang chọn (2.1 ... 2.N); đề chưa khai báo khối thì hiện tất cả các khối
+  const keep=$('cls').value||CLS,g=gradeOf(e),mk=gr=>Array.from({length:CLASSES},(_,i)=>'<option value="'+gr+'.'+(i+1)+'">'+gr+'.'+(i+1)+'</option>').join('');
+  $('cls').innerHTML='<option value="">— chọn lớp —</option>'+(g?mk(g):['2','3','4','5'].map(x=>'<optgroup label="Khối '+x+'">'+mk(x)+'</optgroup>').join(''));
+  if(keep&&[...$('cls').options].some(o=>o.value===keep))$('cls').value=keep;
+}
 function pickExam(){
-  const e=EXAMS.find(x=>x.id===EXAM_ID);
+  const e=EXAMS.find(x=>x.id===EXAM_ID);drawClasses(e);
   if(!e){$('examInfo').textContent='';return;}
   $('examInfo').textContent=e.count+' câu • '+e.duration_min+' phút'+(e.kind==='practice'?' • Đề ôn tập':e.kind==='exam'?' • Đề thi':'');
   applyKind(e.kind);
 }
 function drawExams(){
-  if(!EXAMS.length){$('exams').innerHTML='<p>'+(CONNECT_FAIL?'Không kết nối được máy chủ. Em hãy kiểm tra mạng rồi tải lại trang.':SERVER?'Hiện chưa có đề nào được mở.':(API||/^https?:/.test(location.protocol))?'Đang kết nối...':'Chưa có đề.')+'</p>';return;}
+  if(!EXAMS.length){drawClasses(null);$('exams').innerHTML='<p>'+(CONNECT_FAIL?'Không kết nối được máy chủ. Em hãy kiểm tra mạng rồi tải lại trang.':SERVER?'Hiện chưa có đề nào được mở.':(API||/^https?:/.test(location.protocol))?'Đang kết nối...':'Chưa có đề.')+'</p>';return;}
   $('exams').innerHTML='<select id="examSel" class="sel" aria-label="Chọn đề thi">'+EXAMS.map(e=>'<option value="'+esc(e.id)+'"'+(e.id===EXAM_ID?' selected':'')+'>'+(e.kind==='practice'?'🌱 ':e.kind==='exam'?'🎯 ':'')+esc(e.title)+'</option>').join('')+'</select><p class="note" id="examInfo"></p>';
   $('examSel').onchange=()=>{EXAM_ID=$('examSel').value;pickExam();};
   pickExam();
@@ -396,7 +402,7 @@ const BOOT_KEY='kt:boot:'+API;
 function applyBoot(b){
   SERVER=true;EXAMS=b.exams||[];
   if(!EXAMS.some(x=>x.id===EXAM_ID))EXAM_ID=(S&&S.examId&&EXAMS.some(x=>x.id===S.examId)?S.examId:EXAMS[0]&&EXAMS[0].id);
-  applyText(b.settings||{});drawExams();$('tlink').classList.remove('hidden');
+  CLASSES=Math.min(20,Math.max(1,parseInt((b.settings||{}).classes,10)||8));applyText(b.settings||{});drawExams();$('tlink').classList.remove('hidden');
 }
 async function detectServer(){ // hiện ngay bản đã lưu lần trước (nếu có), rồi làm mới ngầm bằng MỘT yêu cầu
   if(!API&&!/^https?:/.test(location.protocol))return;
@@ -412,7 +418,7 @@ async function detectServer(){ // hiện ngay bản đã lưu lần trước (n�
 $('start').onclick=async()=>{
   const n=$('name').value.trim(),c=$('cls').value.trim().toUpperCase();
   if(!n){$('err').textContent='Em hãy nhập tên của em nhé.';$('name').focus();return;}
-  if(!/^[0-9A-Z][0-9A-Z.\-\/]{0,11}$/.test(c)){$('err').textContent='Em hãy nhập lớp, ví dụ: 3.1';$('cls').focus();return;}
+  if(!/^[0-9A-Z][0-9A-Z.\-\/]{0,11}$/.test(c)){$('err').textContent='Em hãy chọn lớp của em.';$('cls').focus();return;}
   CLS=c;
   $('err').textContent='';
   if(!SERVER){newSession(n,mode);return;}
@@ -439,7 +445,7 @@ function chart(name){
   return s+'</svg>';
 }
 function init(){
-  EXAMS=Q.length?[{id:'local',title:M.exam_code+' – '+M.exam_title.replace('KTĐK ',''),count:Q.length,duration_min:DUR/60,kind:'free'}]:[];EXAM_ID=Q.length?'local':null;drawExams();
+  EXAMS=Q.length?[{id:'local',title:M.exam_code+' – '+M.exam_title.replace('KTĐK ',''),count:Q.length,duration_min:DUR/60,kind:'free',grade:M.grade}]:[];EXAM_ID=Q.length?'local':null;drawExams();
   const old=load();
   if(old&&old.name){
     S=old;CLS=old.cls||'';$('cls').value=CLS;if(S.qs)Q=S.qs;if(S.dur)DUR=S.dur;$('name').value=old.name;setMode(old.mode);QS=poolOf(S);
