@@ -25,6 +25,10 @@ table{border-collapse:collapse;width:100%;font-size:.93rem}th,td{border-bottom:1
 .qsec.s1{background:rgba(47,111,237,.09)}.qsec.s2{background:rgba(18,163,107,.10)}.qsec.s3{background:rgba(255,138,31,.10)}
 .qcap{font-size:.8rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;margin-bottom:2px}.s2 .qcap{color:var(--ok)}.s3 .qcap{color:#c2570a}.s1 .qcap{color:var(--pri)}
 .qsec input,.qsec select,.qsec textarea{background:var(--card)}
+
+.rpov{position:fixed;inset:0;z-index:50;background:#eef6ff;overflow:auto;padding:0 12px 28px}
+.rpbar{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:var(--card);color:var(--ink);border-bottom:1px solid var(--line);padding:10px 12px;margin:0 -12px 16px}
+@media print{.w{display:none!important}.rpov{position:static!important;overflow:visible!important;padding:0!important;background:#fff!important}.rpbar{display:none!important}}
 </style></head><body><div class="w">
 <div class="row" style="justify-content:space-between"><h1>KIỂM TRA – Khu vực giáo viên</h1><span><span id="spin" style="visibility:hidden;color:var(--mute);font-size:.9rem">⏳ Đang tải...</span> <a href="index.html">Trang học sinh</a> <button class="alt" id="out" hidden>Đăng xuất</button></span></div>
 <div id="login" class="card" style="max-width:420px;margin-top:20px"><h2>Đăng nhập</h2><label for="pw">Mật khẩu giáo viên</label><input type="password" id="pw" autocomplete="current-password" style="width:100%">
@@ -97,6 +101,108 @@ function renderExams(B){const L=B.exams,I=B.info;
     else if(a==='dl'){const e=await getExam(id);save(JSON.stringify(e,null,1),id+'.json','application/json');}
     else if(a==='del'&&confirm('Xóa đề này và TOÀN BỘ kết quả của đề? Không thể khôi phục.')){await api('/api/teacher/exams/'+id,{method:'DELETE'});bust();vExams();}}catch(e){say(e.message);}});}
 function save(text,name,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
+/*RP-START*/
+const RP_CSS=`.rp{--ink:#1d2b4a;--mute:#5c6b8a;--line:#d6e2f5;--pri:#2f6fed;--ok:#12a36b;--bad:#e5484d;--mark:#ff8a1f;--bg:#eef6ff;font-family:ui-rounded,"Nunito","Segoe UI",system-ui,Arial,sans-serif;color:var(--ink);line-height:1.5;max-width:860px;margin:0 auto;font-size:17px}
+.rp .card{background:#fff;border:2px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 5px 0 rgba(47,111,237,.12)}.rp .score{text-align:center}.rp h2{margin:0;font-size:1.5rem}.rp h3{margin:22px 0 6px;font-size:1.4rem}
+.rp .sub{color:var(--mute);margin:2px 0}.rp .meta{color:var(--mute);font-size:.9rem;margin:2px 0 6px}.rp .big-n{font-size:3.6rem;font-weight:900;color:var(--pri);line-height:1.1}.rp .big-n span{font-size:1.5rem;color:var(--mute)}
+.rp .msg{font-weight:800;font-size:1.1rem;margin:8px 0}.rp .note{color:var(--mute);font-size:.9rem}
+.rp .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:16px 0 4px}.rp .stats div{background:var(--bg);border-radius:14px;padding:10px;text-align:center}.rp .stats b{display:block;font-size:1.5rem}
+.rp .rv{border-left:8px solid var(--line);padding:10px 14px;margin:12px 0;border-radius:6px 14px 14px 6px;background:var(--bg);break-inside:avoid;page-break-inside:avoid}
+.rp .rv.ok{border-color:var(--ok)}.rp .rv.no{border-color:var(--bad)}.rp .rv.skip{border-color:var(--mark)}.rp .rv.pend{border-color:#ffc83d}
+.rp .rv small{color:var(--mute)}.rp .rv>div{margin:2px 0}.rp .ex{background:#dff6ec;border-radius:10px;padding:4px 10px;margin:6px 0}.rp .th{height:44px;vertical-align:middle;border-radius:6px;background:#fff;border:1px solid var(--line)}
+@media(max-width:600px){.rp .stats{grid-template-columns:repeat(2,1fr)}}`;
+const rpE=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const rpR=s=>rpE(s).replace(/\n/g,'<br>');
+const rpImg=(u,c)=>/^data:image\//.test(u||'')?'<img class="'+c+'" src="'+rpE(u)+'" alt="">':'';
+const rpAns=a=>a!=null&&(Array.isArray(a)?a.some(x=>String(x==null?'':x).trim()!==''):typeof a==='object'?Object.keys(a).length>0:String(a).trim()!=='');
+const rpSafe=s=>String(s==null?'':s).replace(/[\\/:*?"<>|\u0000-\u001f]/g,'').replace(/\s+/g,' ').trim().replace(/^\.+/,'').slice(0,80)||'hoc-sinh';
+const rpOpt=(q,l)=>{const o=(q.options||[]).find(x=>x.label===l);return o?rpE(l+(o.text?'. '+o.text:''))+(o.image?' '+rpImg(o.image,'th'):''):rpE(l);};
+function rpMy(q,a){
+  if(!rpAns(a))return '<i>bỏ trống</i>';
+  const t=q.question_type||'multiple_choice';
+  if(t==='true_false'&&q.statements)return q.statements.map((s,i)=>rpE(s.text)+': <b>'+(a[i]===undefined?'—':a[i]?'Đúng':'Sai')+'</b>').join('<br>');
+  if(t==='fill_blank')return rpE([].concat(a).join(' | '));
+  if(t==='matching'){const R=(q.rights_order||q.pairs.map((_,i)=>i)).map(i=>q.pairs[i]);return q.pairs.map((p,i)=>{const k=a[i],r=(k!==''&&k!=null)?R[+k]:null;return rpImg(p.left_image,'th')+rpE(p.left)+' → <b>'+(r?rpImg(r.right_image,'th')+rpE(r.right):'—')+'</b>';}).join('<br>');}
+  if(t==='ordering'){const sh=(q.items_order||q.items.map((_,i)=>i)).map(i=>q.items[i]);return rpE(a.map(d=>sh[+d]).join(' → '));}
+  if(t==='multi_choice')return a.map(l=>rpOpt(q,l)).join('<br>');
+  if(t==='multiple_choice')return rpOpt(q,a);
+  return rpR(a);
+}
+function rpRight(q){
+  const t=q.question_type||'multiple_choice';
+  if(t==='essay')return 'Giáo viên chấm câu này.';
+  if(t==='true_false'&&q.statements)return q.statements.map(s=>rpE(s.text)+': <b>'+(s.correct?'Đúng':'Sai')+'</b>').join('<br>');
+  if(t==='fill_blank')return rpE((q.blanks||[q.correct_answer]).map(b=>[].concat(b)[0]).join(' | '));
+  if(t==='short_answer')return rpE([].concat(q.accepted_answers||q.correct_answer)[0]);
+  if(t==='matching')return q.pairs.map(p=>rpImg(p.left_image,'th')+rpE(p.left)+' → '+rpImg(p.right_image,'th')+rpE(p.right)).join('<br>');
+  if(t==='ordering')return rpE(q.items.join(' → '));
+  if(t==='multi_choice')return (q.correct_answers||[]).map(l=>rpOpt(q,l)).join('<br>');
+  return rpOpt(q,q.correct_answer);
+}
+function hydrate(a,exam){ // gắn lại ảnh của phương án và cặp ghép từ đề (bài làm lưu bản đã bỏ ảnh cho nhẹ)
+  const by={};((exam&&exam.questions)||[]).forEach(q=>by[q.id]=q);
+  a.questions=(a.questions||[]).map(q=>{const o=by[q.id];if(!o)return q;const c=Object.assign({},q);
+    if(c.options)c.options=c.options.map(op=>{const src=(o.options||[]).find(x=>x.label===(op.orig||op.label));return src&&src.image&&!op.image?Object.assign({},op,{image:src.image}):op;});
+    if(c.pairs&&o.pairs)c.pairs=c.pairs.map((p,i)=>Object.assign({},p,{left_image:p.left_image||(o.pairs[i]||{}).left_image,right_image:p.right_image||(o.pairs[i]||{}).right_image}));
+    return c;});
+  return a;
+}
+function reportInner(a,ctx){
+  const per=a.per||{},ans=a.answers||{},Q=a.questions||[],pct=a.max?a.pts/a.max*100:0,answered=Q.filter(q=>rpAns(ans[q.id])).length,comp=Q.length?Math.round(answered/Q.length*100):0,secs=a.secs||0;
+  const msg=pct>=90?'Xuất sắc! Em nắm bài rất chắc. 🏆':pct>=70?'Rất tốt! Em đã hiểu phần lớn nội dung. 🌟':pct>=50?'Khá lắm! Em đã có nền tảng tốt, chỉ cần luyện thêm một chút. 💪':'Cảm ơn em đã cố gắng! Mỗi lần luyện là một lần hiểu thêm. Mình cùng ôn lại nhé. 🌱';
+  let h='<div class="card score"><h2>'+rpE(a.name)+' • Lớp '+rpE(a.cls||'')+'</h2><p class="sub">Bài thi'+(a.late?' • Nộp muộn':'')+'</p><p class="meta">'+(ctx.examTitle?'Đề: '+rpE(ctx.examTitle)+' • ':'')+'Nộp lúc '+rpE(new Date(a.submitted).toLocaleString('vi-VN'))+'</p>'+
+    '<div class="big-n">'+fmt(a.pts)+'<span> / '+fmt(a.max)+'</span></div>'+(a.pending?'<p class="note">Còn '+a.pending+' câu tự luận đang chờ giáo viên chấm, chưa tính vào điểm này.</p>':'')+'<p class="msg">'+msg+'</p>'+
+    '<div class="stats"><div><b style="color:var(--ok)">'+a.right+'</b>Đúng</div><div><b style="color:var(--bad)">'+a.wrong+'</b>Chưa đúng</div><div><b style="color:var(--mark)">'+a.blank+'</b>Chưa trả lời</div><div><b>'+Math.floor(secs/60)+'p '+String(secs%60).padStart(2,'0')+'s</b>Thời gian</div><div><b>'+comp+'%</b>Hoàn thành</div></div></div><h3>Xem lại từng câu</h3>';
+  Q.forEach((q,k)=>{const r=per[q.id]||{st:'blank',pts:0,p:q.points||0},cls=r.st==='right'?'ok':r.st==='pending'?'pend':r.st==='blank'?'skip':'no';
+    const tag={right:'✅ Đúng',wrong:'❌ Chưa đúng',part:'🟡 Đúng một phần',blank:'⚠ Chưa trả lời',pending:'⏳ Chờ giáo viên chấm'}[r.st]||'';
+    h+='<div class="rv '+cls+'"><b>Câu '+(k+1)+' • '+tag+'</b> <small>('+rpE(q.difficulty_level||'')+' • '+fmt(r.pts)+'/'+fmt(r.p)+'đ)</small><div>'+rpR(q.content)+'</div><div>Em trả lời: '+rpMy(q,ans[q.id])+'</div>'+(r.st==='pending'?'':'<div>Đáp án đúng: <b>'+rpRight(q)+'</b></div>')+(q.explanation?'<div class="ex">💡 '+rpE(q.explanation)+'</div>':'')+'<small>Chuyên đề: '+rpE(q.topic||'')+'</small></div>';});
+  return h;
+}
+function reportDoc(a,ctx){
+  const title=a.name+' – '+ctx.title+(ctx.school?' – '+ctx.school:'');
+  return '<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+rpE(title)+'</title><style>body{margin:0;padding:16px;background:#eef6ff}'+RP_CSS+'@media print{body{background:#fff;padding:0}.rp .card{box-shadow:none}}</style></head><body><div class="rp">'+reportInner(a,ctx)+'</div></body></html>';
+}
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+const crc32=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;};
+function zipStore(files){ // tạo tệp .zip (không nén) ngay trên trình duyệt, tên tệp UTF-8
+  const enc=new TextEncoder(),now=new Date(),dt=(((now.getFullYear()-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate())&0xFFFF,tm=((now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1))&0xFFFF;
+  const parts=[],cen=[];let off=0;
+  files.forEach(f=>{const nm=enc.encode(f.name),crc=crc32(f.data),sz=f.data.length;
+    const lh=new DataView(new ArrayBuffer(30));lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(8,0,true);lh.setUint16(10,tm,true);lh.setUint16(12,dt,true);lh.setUint32(14,crc,true);lh.setUint32(18,sz,true);lh.setUint32(22,sz,true);lh.setUint16(26,nm.length,true);lh.setUint16(28,0,true);
+    parts.push(new Uint8Array(lh.buffer),nm,f.data);
+    const ch=new DataView(new ArrayBuffer(46));ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint16(10,0,true);ch.setUint16(12,tm,true);ch.setUint16(14,dt,true);ch.setUint32(16,crc,true);ch.setUint32(20,sz,true);ch.setUint32(24,sz,true);ch.setUint16(28,nm.length,true);ch.setUint32(42,off,true);
+    cen.push(new Uint8Array(ch.buffer),nm);off+=30+nm.length+sz;});
+  const cs=cen.reduce((a,b)=>a+b.length,0),eo=new DataView(new ArrayBuffer(22));eo.setUint32(0,0x06054b50,true);eo.setUint16(8,files.length,true);eo.setUint16(10,files.length,true);eo.setUint32(12,cs,true);eo.setUint32(16,off,true);
+  const all=[...parts,...cen,new Uint8Array(eo.buffer)],out=new Uint8Array(all.reduce((a,b)=>a+b.length,0));let p=0;all.forEach(b=>{out.set(b,p);p+=b.length;});return out;
+}
+/*RP-END*/
+let lastOv=null;
+async function rpSettings(){return (C.boot&&C.boot.settings)||await api('/api/settings');}
+async function rpCtx(a){const st=await rpSettings(),ex=((lastOv&&lastOv.exams)||[]).find(e=>e.id===a.exam_id);return {title:st.title||'KIỂM TRA',school:st.school||'',examTitle:ex?ex.title:''};}
+function closeReport(){const o=document.getElementById('rpov');if(o)o.remove();document.body.style.overflow='';}
+async function openReport(a){ // cửa sổ xem kết quả của một học sinh, giống trang kết quả học sinh
+  const ctx=await rpCtx(a);closeReport();
+  const ov=document.createElement('div');ov.className='rpov';ov.id='rpov';
+  ov.innerHTML='<style>'+RP_CSS+'</style><div class="rpbar"><b>'+esc(a.name)+' • Lớp '+esc(a.cls||'')+'</b><span class="row"><button id="rpdl" type="button">⬇ Tải về (.html)</button><button class="alt" id="rppr" type="button">🖨 In / Lưu PDF</button><button class="alt" id="rpx" type="button">✕ Đóng</button></span></div><div class="rp">'+reportInner(a,ctx)+'</div>';
+  document.body.appendChild(ov);document.body.style.overflow='hidden';ov.scrollTop=0;
+  $('rpdl').onclick=()=>save(reportDoc(a,ctx),rpSafe(a.name)+'.html','text/html;charset=utf-8');
+  $('rppr').onclick=()=>{const t=document.title;document.title=a.name+' – '+ctx.title+(ctx.school?' – '+ctx.school:'');window.onafterprint=()=>{document.title=t;window.onafterprint=null;};window.print();};
+  $('rpx').onclick=closeReport;
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeReport();});
+async function downloadClass(){ // mỗi học sinh một file .html, đóng gói cả lớp thành một tệp .zip
+  const exam=resExam,cls=resCls,btn=$('ezip'),t0=btn.textContent;btn.disabled=true;btn.textContent='⏳ Đang chuẩn bị...';
+  try{
+    const B=await api('/api/teacher/attempts-bulk?exam='+encodeURIComponent(exam)+(cls?'&class='+encodeURIComponent(cls):''));
+    if(!B.attempts.length){say('Chưa có bài nộp nào để tải.');return;}
+    const st=await rpSettings(),ex=((lastOv&&lastOv.exams)||[]).find(e=>e.id===exam),examTitle=ex?ex.title:(B.exam&&B.exam.title)||'',ctx={title:st.title||'KIỂM TRA',school:st.school||'',examTitle};
+    const used={},enc=new TextEncoder(),files=[];
+    B.attempts.forEach(a=>{hydrate(a,B.exam);const folder=cls?'':rpSafe(a.cls||'khong-ro-lop')+'/',base=rpSafe(a.name),key=(folder+base).toLowerCase(),n=used[key]=(used[key]||0)+1;
+      files.push({name:folder+base+(n>1?' ('+n+')':'')+'.html',data:enc.encode(reportDoc(a,ctx))});});
+    const zname=rpSafe((cls?'Lop '+cls:'Tat ca cac lop')+' - '+(examTitle||'Ket qua'))+'.zip';
+    save(zipStore(files),zname,'application/zip');say('Đã tạo '+files.length+' file kết quả, đóng gói trong '+zname,1);
+  }catch(e){say(e.message);}finally{btn.disabled=false;btn.textContent=t0;}
+}
 /* ---- Soạn đề ---- */
 const QNAMES={multiple_choice:'Trắc nghiệm',multi_choice:'Chọn nhiều đáp án',true_false:'Đúng/Sai',short_answer:'Trả lời ngắn',fill_blank:'Điền khuyết',matching:'Ghép đôi',ordering:'Sắp xếp',essay:'Tự luận'};
 const newId=()=>'q-'+Math.random().toString(36).slice(2,8);
@@ -221,13 +327,13 @@ async function loadOv(id,cls,bg){ // gộp danh sách đề + thống kê + kế
   const [S,R]=await Promise.all([call('/api/teacher/stats?exam='+eid+cq),call('/api/teacher/results?exam='+eid)]);return {exam_id:eid,exams:L,stats:S,results:R};
 }
 async function vResults(){const id=resExam||(C.boot&&C.boot.exams[0]&&C.boot.exams[0].id)||'';await swr('ov:'+id+':'+resCls,()=>loadOv(id,resCls),renderResults);}
-function renderResults(D){const L=D.exams;if(!L.length){$('view').innerHTML='<div class="card">Chưa có đề.</div>';return;}
+function renderResults(D){lastOv=D;const L=D.exams;if(!L.length){$('view').innerHTML='<div class="card">Chưa có đề.</div>';return;}
   resExam=D.exam_id;const cq=resCls?'&class='+encodeURIComponent(resCls):'';
   const S=D.stats,R0=D.results;
   const classes=[...new Set(R0.map(r=>r.cls).filter(Boolean))].sort();if(resCls&&!classes.includes(resCls))resCls='';
   const R=resCls?R0.filter(r=>r.cls===resCls):R0;
   const col=p=>p>=85?'var(--ok)':p>=60?'var(--pri)':'var(--warn)';
-  let h='<div class="card"><div class="row"><label style="margin:0">Đề:</label><select id="rx">'+L.map(e=>'<option value="'+e.id+'"'+(e.id===resExam?' selected':'')+'>'+esc(e.title)+'</option>').join('')+'</select><label style="margin:0">Lớp:</label><select id="rc"><option value="">Tất cả</option>'+classes.map(c=>'<option'+(c===resCls?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select><button class="alt" id="e1">Xuất CSV kết quả</button><button class="alt" id="e2">Xuất CSV theo câu</button></div><p class="mute">CSV có BOM UTF-8 nên mở bằng Excel không lỗi tiếng Việt.</p></div>';
+  let h='<div class="card"><div class="row"><label style="margin:0">Đề:</label><select id="rx">'+L.map(e=>'<option value="'+e.id+'"'+(e.id===resExam?' selected':'')+'>'+esc(e.title)+'</option>').join('')+'</select><label style="margin:0">Lớp:</label><select id="rc"><option value="">Tất cả</option>'+classes.map(c=>'<option'+(c===resCls?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select><button class="alt" id="e1">Xuất CSV kết quả</button><button class="alt" id="e2">Xuất CSV theo câu</button><button id="ezip">📦 Tải kết quả '+(resCls?'lớp '+esc(resCls):'tất cả học sinh')+' (.zip)</button></div><p class="mute">CSV có BOM UTF-8 nên mở bằng Excel không lỗi tiếng Việt. Nút .zip tạo mỗi học sinh một file kết quả (tên file là tên học sinh) để lưu trữ làm minh chứng; lọc theo lớp để tải riêng từng lớp.</p></div>';
   h+='<div class="card"><div class="grid"><div class="k"><b>'+S.n+'</b>Bài đã nộp</div><div class="k"><b>'+(S.avg_pct==null?'—':fmt(S.avg_pct)+'%')+'</b>Điểm trung bình</div><div class="k"><b>'+(S.max_pct==null?'—':fmt(S.max_pct)+'%')+'</b>Cao nhất</div><div class="k"><b>'+(S.min_pct==null?'—':fmt(S.min_pct)+'%')+'</b>Thấp nhất</div><div class="k"><b>'+(S.avg_secs==null?'—':Math.floor(S.avg_secs/60)+'p '+S.avg_secs%60+'s')+'</b>Thời gian TB</div></div>';
   if(S.n){h+='<h3>Phân bố điểm (% điểm tối đa)</h3><div style="display:flex;gap:4px;align-items:flex-end;height:80px">'+S.distribution.map((c,i)=>'<div style="flex:1;text-align:center;font-size:.75rem"><div style="background:var(--pri);height:'+(c/Math.max(...S.distribution)*60)+'px;border-radius:4px 4px 0 0"></div>'+c+'<br>'+i*10+'</div>').join('')+'</div>';
     h+='<h3>Kiến thức còn yếu (theo chuyên đề)</h3>'+S.lessons.map(l=>'<div class="row"><span style="width:90px">'+esc(l.key)+'</span><div class="bar" style="flex:1"><i style="width:'+l.rate+'%;background:'+col(l.rate)+'"></i></div><b>'+fmt(l.rate)+'%</b>'+(l.rate<60?' <span class="tag w">Cần củng cố</span>':'')+'</div>').join('')+
@@ -238,19 +344,18 @@ function renderResults(D){const L=D.exams;if(!L.length){$('view').innerHTML='<di
   $('view').innerHTML=h;$('rc').onchange=e=>{resCls=e.target.value;vResults().catch(x=>say(x.message));};
   $('rx').onchange=e=>{resExam=e.target.value;resCls='';vResults().catch(x=>say(x.message));};
   const dl=async t=>{try{const x=await api('/api/teacher/export.csv?exam='+resExam+'&type='+t+cq,{raw:1});save('\uFEFF'+x.replace(/^\uFEFF/,''),'ket-qua-'+t+'.csv','text/csv;charset=utf-8');}catch(e){say(e.message);}};
-  $('e1').onclick=()=>dl('results');$('e2').onclick=()=>dl('questions');
+  $('e1').onclick=()=>dl('results');$('e2').onclick=()=>dl('questions');$('ezip').onclick=downloadClass;
   document.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{if(confirm('Xóa bài làm này?')){await api('/api/teacher/attempts/'+b.dataset.d,{method:'DELETE'});bust();vResults();}});
   $('dnb').onclick=async()=>{const n=$('dn').value.trim();if(n&&confirm('Xóa mọi bài làm của "'+n+'"?')){const j=await api('/api/teacher/attempts?name='+encodeURIComponent(n),{method:'DELETE'});say('Đã xóa '+j.deleted+' bài.',1);bust();vResults();}};
   $('ddb').onclick=async()=>{const d=+$('dd').value;if(d>0&&confirm('Xóa mọi bài làm cũ hơn '+d+' ngày?')){const j=await api('/api/teacher/attempts?older_than_days='+d,{method:'DELETE'});say('Đã xóa '+j.deleted+' bài.',1);bust();vResults();}};
-  document.querySelectorAll('[data-v]').forEach(b=>b.onclick=async()=>{const a=await api('/api/teacher/attempts/'+b.dataset.v);
-    $('det').innerHTML='<div class="card"><h2>Bài của '+esc(a.name)+' • Lớp '+esc(a.cls)+'</h2>'+a.questions.map((q,i)=>{const p=a.per[q.id]||{st:'blank'};const an=a.answers[q.id];return '<div class="q"><b>Câu '+(i+1)+'</b> <span class="tag '+(p.st==='right'?'g':'w')+'">'+({right:'Đúng',wrong:'Sai',part:'Một phần',blank:'Bỏ trống',pending:'Chờ chấm'}[p.st])+'</span><div>'+esc(q.content)+'</div><div class="mute">Em chọn: '+esc(typeof an==='object'?JSON.stringify(an):an||'—')+' • Đáp án: '+esc(q.correct_answer||(q.correct_answers||[]).join(', '))+'</div></div>';}).join('')+'</div>';$('det').scrollIntoView();});}
+  document.querySelectorAll('[data-v]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{openReport(await api('/api/teacher/attempts/'+b.dataset.v));}catch(x){say(x.message);}b.disabled=false;});}
 async function vSettings(){await swr('boot',loadBoot,renderSettings);}
 function renderSettings(B){
   const t=B.settings;
   $('view').innerHTML='<div class="card"><h2>Cài đặt chung</h2><p class="mute">Các nội dung này hiện ở đầu trang học sinh.</p><label for="st_title">Tiêu đề trang</label><input id="st_title" maxlength="60" style="width:100%" value="'+esc(t.title)+'" placeholder="KIỂM TRA"><label for="st_sub">Dòng giới thiệu dưới tiêu đề (môn, lớp, học kì, năm học)</label><input id="st_sub" maxlength="150" style="width:100%" value="'+esc(t.subtitle)+'" placeholder="Ví dụ: Môn Tin học lớp 3 • HỌC KÌ I – NĂM HỌC: 2026 - 2027"><label for="st_cls">Số lớp mỗi khối (ô chọn lớp của học sinh hiện từ 2.1 đến 2.N, 3.1 đến 3.N...)</label><input id="st_cls" type="number" min="1" max="20" style="width:100px" value="'+esc(t.classes||8)+'"><label for="st_sch">Tên trường (hiện nổi bật phía trên khung hướng dẫn, kèm biểu tượng 🏫)</label><input id="st_sch" maxlength="150" style="width:100%" value="'+esc(t.school)+'" placeholder="Ví dụ: Trường Tiểu học Bình Khánh"><p><button id="st_save">Lưu cài đặt</button></p></div>';
   $('st_save').onclick=async()=>{try{await api('/api/teacher/settings',{method:'PUT',body:{classes:$('st_cls').value,title:$('st_title').value,subtitle:$('st_sub').value,school:$('st_sch').value}});bust();say('Đã lưu cài đặt.',1);}catch(e){say(e.message);}};
 }
-async function vHelp(){$('view').innerHTML='<div class="card"><h2>Hướng dẫn nhanh</h2><ol><li><b>Nhập đề:</b> tab Đề thi, chọn file JSON hoặc dán nội dung.</li><li><b>Soạn đề:</b> bấm Sửa, chỉnh câu hỏi, đáp án, điểm, thời lượng; bật đảo câu hoặc đảo phương án; đặt số câu mỗi lượt để mỗi học sinh nhận bộ câu khác nhau; bấm Lưu đề.</li><li><b>Cài đặt chung:</b> đổi tiêu đề, dòng giới thiệu (môn, lớp, năm học) và tên trường hiện ở trang học sinh.</li><li><b>Các dạng câu hỏi:</b> trắc nghiệm một hoặc nhiều đáp án đúng (có thể dùng hình cho từng phương án, học sinh bấm vào hình để chọn), ghép đôi (mỗi vế có thể là chữ hoặc hình), sắp xếp thứ tự, điền khuyết (gõ ___ tại chỗ trống), đúng/sai nhiều ý, trả lời ngắn, tự luận (giáo viên chấm). Dùng các nút "+ Thêm câu hỏi" ở cuối trang Soạn đề. Ảnh tải lên được thu nhỏ tự động; ảnh minh họa của câu hỏi có thể chọn cỡ hiển thị (nhỏ đến rất lớn), học sinh bấm vào hình để xem toàn màn hình.</li><li><b>Mã vào thi:</b> đặt mã riêng cho từng đề trong Sửa đề (bấm "Tạo mã" để lấy mã ngẫu nhiên). Học sinh phải nhập đúng mã mới vào làm được, tránh chọn nhầm đề của khối khác. Mã hiện ở cột "Mã thi" trong danh sách đề; hãy đọc mã cho học sinh trong phòng thi, đừng đưa mã lên bảng chung.</li><li><b>Mở đề:</b> bấm Công bố để học sinh thấy đề ở trang chủ.</li><li><b>Xem kết quả:</b> tab Kết quả có điểm trung bình, tỷ lệ đúng từng câu, chuyên đề yếu và xuất CSV.</li><li>Câu tự luận luôn chờ giáo viên chấm và không tính vào điểm tự động.</li></ol>'+
+async function vHelp(){$('view').innerHTML='<div class="card"><h2>Hướng dẫn nhanh</h2><ol><li><b>Nhập đề:</b> tab Đề thi, chọn file JSON hoặc dán nội dung.</li><li><b>Soạn đề:</b> bấm Sửa, chỉnh câu hỏi, đáp án, điểm, thời lượng; bật đảo câu hoặc đảo phương án; đặt số câu mỗi lượt để mỗi học sinh nhận bộ câu khác nhau; bấm Lưu đề.</li><li><b>Cài đặt chung:</b> đổi tiêu đề, dòng giới thiệu (môn, lớp, năm học) và tên trường hiện ở trang học sinh.</li><li><b>Các dạng câu hỏi:</b> trắc nghiệm một hoặc nhiều đáp án đúng (có thể dùng hình cho từng phương án, học sinh bấm vào hình để chọn), ghép đôi (mỗi vế có thể là chữ hoặc hình), sắp xếp thứ tự, điền khuyết (gõ ___ tại chỗ trống), đúng/sai nhiều ý, trả lời ngắn, tự luận (giáo viên chấm). Dùng các nút "+ Thêm câu hỏi" ở cuối trang Soạn đề. Ảnh tải lên được thu nhỏ tự động; ảnh minh họa của câu hỏi có thể chọn cỡ hiển thị (nhỏ đến rất lớn), học sinh bấm vào hình để xem toàn màn hình.</li><li><b>Mã vào thi:</b> đặt mã riêng cho từng đề trong Sửa đề (bấm "Tạo mã" để lấy mã ngẫu nhiên). Học sinh phải nhập đúng mã mới vào làm được, tránh chọn nhầm đề của khối khác. Mã hiện ở cột "Mã thi" trong danh sách đề; hãy đọc mã cho học sinh trong phòng thi, đừng đưa mã lên bảng chung.</li><li><b>Mở đề:</b> bấm Công bố để học sinh thấy đề ở trang chủ.</li><li><b>Báo cáo từng học sinh:</b> ở tab Kết quả, bấm <b>Xem</b> để mở báo cáo giống trang kết quả của học sinh (điểm, số câu đúng/sai, từng câu kèm đáp án). Trong báo cáo có <b>Tải về</b> (file .html, tên file là tên học sinh), <b>In / Lưu PDF</b>. Nút <b>📦 Tải kết quả ... (.zip)</b> tạo mỗi học sinh một file rồi nén cả lớp (đang lọc) thành một tệp để lưu làm minh chứng; chọn "Tất cả" thì mỗi lớp một thư mục.</li><li><b>Xem kết quả:</b> tab Kết quả có điểm trung bình, tỷ lệ đúng từng câu, chuyên đề yếu và xuất CSV.</li><li>Câu tự luận luôn chờ giáo viên chấm và không tính vào điểm tự động.</li></ol>'+
   '<h2>Bảo mật và dữ liệu cá nhân</h2><ul><li>Đáp án chính thức chỉ nằm ở máy chủ trong chế độ Bài thi; chế độ Ôn luyện gửi đáp án xuống máy học sinh nên không dùng để kiểm tra chính thức.</li><li>Khuyến nghị học sinh dùng mã số hoặc biệt danh thay vì họ tên đầy đủ.</li><li>Chỉ lưu tên/mã, đáp án, điểm và thời gian. Xóa theo học sinh hoặc theo thời hạn lưu ở tab Kết quả.</li><li>Mật khẩu giáo viên đặt bằng biến môi trường, đăng nhập sai 5 lần sẽ bị khóa 10 phút, phiên hết hạn sau 8 giờ.</li></ul></div>';}
 if(API)fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({method:'GET',path:'/api/health'})}).catch(()=>{}); // làm nóng máy chủ Google trong lúc giáo viên gõ mật khẩu
 if(TOK)start();
