@@ -18,6 +18,13 @@ table{border-collapse:collapse;width:100%;font-size:.93rem}th,td{border-bottom:1
 .err{color:var(--bad);font-weight:700;white-space:pre-wrap}.mute{color:var(--mute);font-size:.9rem}.hidden{display:none!important}
 .q{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}.opt{display:flex;gap:6px;align-items:center;margin:4px 0}.opt input[type=text]{flex:1}
 .tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:.8rem;font-weight:700;background:var(--line)}.tag.w{background:#ffe3c7;color:#7a3b00}.tag.g{background:#d3f5e6;color:#0a6b46}
+
+.savebar{position:sticky;top:0;z-index:6;display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 14px;margin-bottom:12px;box-shadow:0 3px 10px rgba(0,0,0,.10)}
+.savebar .sbt{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}.savebar .sst{font-size:.9rem;white-space:nowrap}
+.q{padding:0;overflow:hidden}.qsec{padding:12px 16px}.qsec+.qsec{border-top:1px solid var(--line)}
+.qsec.s1{background:rgba(47,111,237,.09)}.qsec.s2{background:rgba(18,163,107,.10)}.qsec.s3{background:rgba(255,138,31,.10)}
+.qcap{font-size:.8rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;margin-bottom:2px}.s2 .qcap{color:var(--ok)}.s3 .qcap{color:#c2570a}.s1 .qcap{color:var(--pri)}
+.qsec input,.qsec select,.qsec textarea{background:var(--card)}
 </style></head><body><div class="w">
 <div class="row" style="justify-content:space-between"><h1>KIỂM TRA – Khu vực giáo viên</h1><span><span id="spin" style="visibility:hidden;color:var(--mute);font-size:.9rem">⏳ Đang tải...</span> <a href="index.html">Trang học sinh</a> <button class="alt" id="out" hidden>Đăng xuất</button></span></div>
 <div id="login" class="card" style="max-width:420px;margin-top:20px"><h2>Đăng nhập</h2><label for="pw">Mật khẩu giáo viên</label><input type="password" id="pw" autocomplete="current-password" style="width:100%">
@@ -31,7 +38,8 @@ const $=id=>document.getElementById(id),esc=s=>String(s==null?'':s).replace(/[&<
 const fmt=n=>n==null?'—':(Math.round(n*100)/100).toString().replace('.',',');
 let TOK=sessionStorage.getItem('kt'),cur=null,tab='exams',resExam=null,resCls='',dirty=false;
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
-const mark=()=>{dirty=true;say('● Có thay đổi CHƯA LƯU. Bấm "Lưu đề" để lưu vào máy chủ.');};
+const stat=(t,c)=>{const x=document.getElementById('sstat');if(x){x.textContent=t;x.style.color=c||'var(--mute)';}};
+const mark=()=>{dirty=true;say('● Có thay đổi CHƯA LƯU. Bấm "Lưu đề" để lưu vào máy chủ.');stat('● Chưa lưu','var(--warn)');};
 let C={},nav=0,busy=0,gen=0;
 const bust=()=>{C={};gen++;};
 function spin(d){busy+=d;const x=$('spin');if(x)x.style.visibility=busy>0?'visible':'hidden';}
@@ -143,18 +151,18 @@ function typeEditor(q,i){
 async function vEdit(){
   if(!cur){$('view').innerHTML='<div class="card">Hãy chọn "Sửa" ở một đề trong tab Đề thi.</div>';return;}
   const e=cur,tot=e.questions.reduce((a,q)=>a+(+q.points||0),0),kb=Math.round(JSON.stringify(e).length/1000);
-  let h='<div class="card"><h2>Cấu hình đề</h2><div class="grid"><div><label>Tên đề</label><input id="f_title" value="'+esc(e.title)+'" style="width:100%"></div><div><label>Thời lượng (phút)</label><input type="number" id="f_dur" min="1" max="300" value="'+e.duration_min+'"></div>'+
+  let h='<div class="savebar"><span class="sbt">✏️ Đang sửa: '+esc(e.title||'Đề chưa đặt tên')+'</span><span id="sstat" class="sst" style="color:'+(dirty?'var(--warn)':'var(--mute)')+'">'+(dirty?'● Chưa lưu':'Chưa có thay đổi')+'</span><button id="sv0" type="button">💾 Lưu đề</button></div><div class="card"><h2>Cấu hình đề</h2><div class="grid"><div><label>Tên đề</label><input id="f_title" value="'+esc(e.title)+'" style="width:100%"></div><div><label>Thời lượng (phút)</label><input type="number" id="f_dur" min="1" max="300" value="'+e.duration_min+'"></div>'+
    '<div><label>Số câu mỗi lượt (0 = tất cả '+e.questions.length+')</label><input type="number" id="f_pick" min="0" max="'+e.questions.length+'" value="'+(e.pick_count||0)+'"></div><div><label>Khối lớp (học sinh chọn lớp 2.1, 2.2...)</label><select id="f_grade"><option value="">Tự nhận theo tên đề</option>'+['2','3','4','5'].map(g=>'<option value="'+g+'"'+(String(e.grade||'')===g?' selected':'')+'>Khối '+g+'</option>').join('')+'</select></div></div>'+
    '<div><label>Loại đề</label><select id="f_kind"><option value="exam"'+(e.kind!=='practice'?' selected':'')+'>Đề thi (chấm ở máy chủ, học sinh chỉ làm ở chế độ Bài thi)</option><option value="practice"'+(e.kind==='practice'?' selected':'')+'>Đề ôn tập (hiện đáp án, chỉ chế độ Ôn luyện, không lưu kết quả)</option></select></div>'+
    '<p><label style="display:inline"><input type="checkbox" id="f_sq"'+(e.shuffle_questions?' checked':'')+'> Đảo thứ tự câu hỏi</label> &nbsp; <label style="display:inline"><input type="checkbox" id="f_so"'+(e.shuffle_options?' checked':'')+'> Đảo phương án trả lời</label> &nbsp; <label style="display:inline"><input type="checkbox" id="f_pub"'+(e.published?' checked':'')+'> Mở cho học sinh</label> &nbsp; <label style="display:inline"><input type="checkbox" id="f_sr"'+(e.show_results!==false?' checked':'')+'> Cho học sinh xem điểm và đáp án sau khi nộp (đề thi)</label></p>'+
    '<p class="mute">Tổng điểm hiện tại: <b>'+fmt(tot)+'</b> • '+e.questions.length+' câu • dung lượng đề: <b'+(kb>800?' style="color:var(--bad)"':'')+'>'+kb+' nghìn ký tự</b> (tối đa khoảng 900 nghìn khi lưu trên Google Sheets; ảnh càng nhiều đề càng nặng). Đề thi chấm ở máy chủ và không gửi đáp án xuống máy học sinh; đề ôn tập gửi đáp án nên chỉ dùng để luyện tập.</p></div>';
   e.questions.forEach((q,i)=>{
-    h+='<div class="q" data-i="'+i+'"><div class="row" style="justify-content:space-between"><b>Câu '+(i+1)+' <span class="tag">'+esc(QNAMES[q.question_type]||q.question_type)+'</span></b><span class="mute">'+esc(q.id)+'</span><span class="row"><button class="alt" data-m="up">▲</button><button class="alt" data-m="dn">▼</button><button class="bad" data-m="rm">Xóa câu</button></span></div>'+
+    h+='<div class="q" data-i="'+i+'"><div class="qsec s1"><div class="row" style="justify-content:space-between"><b>Câu '+(i+1)+' <span class="tag">'+esc(QNAMES[q.question_type]||q.question_type)+'</span></b><span class="mute">'+esc(q.id)+'</span><span class="row"><button class="alt" data-m="up">▲</button><button class="alt" data-m="dn">▼</button><button class="bad" data-m="rm">Xóa câu</button></span></div>'+
       '<label>Nội dung câu hỏi</label><textarea rows="3" data-f="content">'+esc(q.content)+'</textarea>'+
       (q.question_type==='fill_blank'?'<p class="mute">Gõ ___ (3 dấu gạch dưới) tại mỗi chỗ trống, học sinh sẽ điền ngay trong câu.</p>':'')+
-      '<div class="row" style="margin-top:6px"><span>Ảnh minh họa cho câu hỏi:</span>'+thumb(q.media&&q.media[0]&&q.media[0].data_uri)+upB('q:'+i,q.media&&q.media[0]?'Đổi ảnh':'Tải ảnh')+(q.media&&q.media[0]?delB('qi',0,'Bỏ ảnh'):'')+(q.media&&q.media[0]?'<label style="margin:0;display:inline"> Cỡ hiển thị: <select data-msz="1">'+[['sm','Nhỏ'],['md','Vừa'],['lg','Lớn (mặc định)'],['xl','Rất lớn']].map(([v,n])=>'<option value="'+v+'"'+((q.media[0].size||'lg')===v?' selected':'')+'>'+n+'</option>').join('')+'</select></label>':'')+'</div>'+
-      typeEditor(q,i)+
-      '<div class="grid"><div><label>Điểm</label><input type="number" step="0.25" min="0" data-f="points" value="'+q.points+'"></div><div><label>Mức độ</label><input data-f="difficulty_level" value="'+esc(q.difficulty_level||'')+'"></div><div><label>Chuyên đề</label><input data-f="topic" value="'+esc(q.topic||'')+'" style="width:100%"></div></div><label>Lời giải</label><textarea rows="2" data-f="explanation">'+esc(q.explanation||'')+'</textarea></div>';
+      '<div class="row" style="margin-top:6px"><span>Ảnh minh họa cho câu hỏi:</span>'+thumb(q.media&&q.media[0]&&q.media[0].data_uri)+upB('q:'+i,q.media&&q.media[0]?'Đổi ảnh':'Tải ảnh')+(q.media&&q.media[0]?delB('qi',0,'Bỏ ảnh'):'')+(q.media&&q.media[0]?'<label style="margin:0;display:inline"> Cỡ hiển thị: <select data-msz="1">'+[['sm','Nhỏ'],['md','Vừa'],['lg','Lớn (mặc định)'],['xl','Rất lớn']].map(([v,n])=>'<option value="'+v+'"'+((q.media[0].size||'lg')===v?' selected':'')+'>'+n+'</option>').join('')+'</select></label>':'')+'</div></div>'+
+      '<div class="qsec s2"><div class="qcap">② Đáp án</div>'+typeEditor(q,i)+'</div>'+
+      '<div class="qsec s3"><div class="qcap">③ Điểm, mức độ và lời giải</div><div class="grid"><div><label>Điểm</label><input type="number" step="0.25" min="0" data-f="points" value="'+q.points+'"></div><div><label>Mức độ</label><input data-f="difficulty_level" value="'+esc(q.difficulty_level||'')+'"></div><div><label>Chuyên đề</label><input data-f="topic" value="'+esc(q.topic||'')+'" style="width:100%"></div></div><label>Lời giải</label><textarea rows="2" data-f="explanation">'+esc(q.explanation||'')+'</textarea></div></div>';
   });
   h+='<div class="card"><label style="margin-top:0">Thêm câu hỏi</label><div class="row">'+[['multiple_choice','Trắc nghiệm'],['image','Trắc nghiệm hình ảnh'],['multi','Trắc nghiệm chọn nhiều'],['matching','Ghép đôi'],['ordering','Sắp xếp thứ tự'],['fill_blank','Điền khuyết'],['true_false','Đúng/Sai'],['short_answer','Trả lời ngắn'],['essay','Tự luận']].map(([k,n])=>'<button type="button" class="alt" data-add="'+k+'">+ '+n+'</button>').join('')+'</div><div class="row" style="margin-top:12px"><button id="sv">Lưu đề</button><button class="alt" id="adv">JSON nâng cao</button></div><textarea id="advt" class="hidden" rows="14" style="margin-top:10px"></textarea><button id="advok" class="hidden" style="margin-top:6px">Áp dụng JSON</button></div>';
   $('view').innerHTML=h;$('view').oninput=$('view').onchange=mark;
@@ -196,7 +204,10 @@ async function vEdit(){
       if(kind==='opt')q.options[+k].image=uri;else if(kind==='pl')q.pairs[+k].left_image=uri;else if(kind==='pr')q.pairs[+k].right_image=uri;else q.media=[{data_uri:uri,alt_text:'',size:(q.media&&q.media[0]&&q.media[0].size)||'lg'}];
       dirty=true;vEdit();mark();}catch(x){say(x.message||'Không đọc được ảnh.');}});
   document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{sync();e.questions.push(blankQ(b.dataset.add));dirty=true;vEdit();mark();window.scrollTo({top:document.body.scrollHeight});});
-  $('sv').onclick=async()=>{sync();try{await api('/api/teacher/exams/'+e.id,{method:'PUT',body:e});dirty=false;bust();say('Đã lưu đề vào máy chủ.',1);}catch(x){say(x.message);}};
+  const doSave=async()=>{sync();stat('Đang lưu...');
+    try{await api('/api/teacher/exams/'+e.id,{method:'PUT',body:e});dirty=false;bust();say('Đã lưu đề vào máy chủ.',1);stat('✔ Đã lưu lúc '+new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}),'var(--ok)');}
+    catch(x){say(x.message);stat('✘ Lỗi: '+x.message,'var(--bad)');}};
+  $('sv').onclick=doSave;$('sv0').onclick=doSave;
   $('adv').onclick=()=>{sync();$('advt').value=JSON.stringify(e,null,1);$('advt').classList.toggle('hidden');$('advok').classList.toggle('hidden');};
   $('advok').onclick=()=>{try{cur=JSON.parse($('advt').value);dirty=true;vEdit();mark();}catch(x){say('JSON không hợp lệ.');}};
 }
