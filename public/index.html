@@ -368,12 +368,30 @@ async function jf(url,opt){opt=opt||{};
   const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({method:opt.method||'GET',path:url,body:opt.body?JSON.parse(opt.body):{}}),signal:opt.signal});
   const j=await r.json();if(j.status>=400)throw new Error(j.error||('Lỗi '+j.status));return j.data;}
 const post=o=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)});
-async function startServer(name,m){
-  const e=EXAMS.find(x=>x.id===EXAM_ID);if(!e)throw new Error('Em hãy chọn đề thi.');
-  if(m==='exam'){const j=await jf('/api/exams/'+e.id+'/start',post({name,class:CLS}));Q=j.questions;DUR=j.exam.duration_min*60;newSession(name,'exam',null,{attemptId:j.attempt,examId:e.id});}
-  else{const j=await jf('/api/exams/'+e.id+'/practice');Q=j.questions;DUR=j.exam.duration_min*60;newSession(name,'practice',null,{examId:e.id});}
+function askCode(msg){ // hộp nhập mã vào thi
+  return new Promise(res=>{
+    modal('<h2>🔑 Nhập mã vào thi</h2><p>Thầy cô sẽ cho em mã của bài thi này. Nhập đúng mã mới vào làm bài được.</p><input type="text" id="codeIn" class="ti" autocomplete="off" maxlength="20" aria-label="Mã vào thi" style="text-align:center;font-size:1.5rem;letter-spacing:.25em;text-transform:uppercase;font-weight:800"><p class="err" id="codeErr" role="alert">'+esc(msg||'')+'</p><div class="row"><button class="btn alt" id="codeNo" type="button">Hủy</button><button class="btn sun" id="codeYes" type="button">Vào thi</button></div>');
+    const inp=$('codeIn');inp.focus();inp.onkeydown=e=>{if(e.key==='Enter')$('codeYes').click();};
+    $('codeYes').onclick=()=>{const v=inp.value.trim();if(!v){$('codeErr').textContent='Em hãy nhập mã vào thi.';inp.focus();return;}res(v);};
+    $('codeNo').onclick=()=>{closeModal();res(null);};
+  });
 }
-const restart=()=>{if(SERVER){if(S.examId&&EXAMS.some(x=>x.id===S.examId))EXAM_ID=S.examId;const e=EXAMS.find(x=>x.id===EXAM_ID);startServer(S.name,e&&e.kind==='practice'?'practice':'exam').catch(x=>alert(x.message));}else newSession(S.name,S.base||'exam');};
+async function startWithCode(name,m){ // đề có mã: hỏi mã, sai thì hỏi lại; đúng thì vào thi
+  const e=EXAMS.find(x=>x.id===EXAM_ID);
+  if(!e||!e.has_code)return startServer(name,m);
+  let msg='';
+  for(;;){
+    const code=await askCode(msg);if(code===null)return;
+    try{await startServer(name,m,code);closeModal();return;}
+    catch(err){if(/^Mã vào thi/.test(err.message)){msg=err.message;continue;}closeModal();throw err;}
+  }
+}
+async function startServer(name,m,code){
+  const e=EXAMS.find(x=>x.id===EXAM_ID);if(!e)throw new Error('Em hãy chọn đề thi.');
+  if(m==='exam'){const j=await jf('/api/exams/'+e.id+'/start',post({name,class:CLS,code}));Q=j.questions;DUR=j.exam.duration_min*60;newSession(name,'exam',null,{attemptId:j.attempt,examId:e.id});}
+  else{const j=await jf('/api/exams/'+e.id+'/practice'+(code?'?code='+encodeURIComponent(code):''));Q=j.questions;DUR=j.exam.duration_min*60;newSession(name,'practice',null,{examId:e.id});}
+}
+const restart=()=>{if(SERVER){if(S.examId&&EXAMS.some(x=>x.id===S.examId))EXAM_ID=S.examId;const e=EXAMS.find(x=>x.id===EXAM_ID);startWithCode(S.name,e&&e.kind==='practice'?'practice':'exam').catch(x=>alert(x.message));}else newSession(S.name,S.base||'exam');};
 function applyKind(k){ // khóa chế độ theo loại đề
   const pr=$('m-practice'),ex=$('m-exam');pr.disabled=false;ex.disabled=false;
   if(k==='exam'){setMode('exam');pr.disabled=true;$('modeNote').textContent='🔒 Đề thi chỉ làm ở chế độ Bài thi.';}
@@ -422,7 +440,7 @@ $('start').onclick=async()=>{
   CLS=c;
   $('err').textContent='';
   if(!SERVER){newSession(n,mode);return;}
-  const t0=$('start').textContent;$('start').disabled=true;$('start').textContent='⏳ Đang chuẩn bị đề...';try{await startServer(n,mode);}catch(e){$('err').textContent=e.message;}$('start').disabled=false;$('start').textContent=t0;
+  const t0=$('start').textContent;$('start').disabled=true;$('start').textContent='⏳ Đang chuẩn bị đề...';try{await startWithCode(n,mode);}catch(e){$('err').textContent=e.message;}$('start').disabled=false;$('start').textContent=t0;
 };
 $('name').addEventListener('keydown',e=>{if(e.key==='Enter')$('start').click();});
 $('name').addEventListener('input',()=>drawHist($('name').value));
