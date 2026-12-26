@@ -249,7 +249,7 @@ function isAns(q,a){
   return norm(a)!=='';
 }
 // Chấm MỘT câu từ đáp án cuối cùng. st: right | wrong | part | blank | pending
-function scoreQ(q,a){
+function scoreQ(q,a,partial){ // partial=true: cho điểm từng phần; mặc định: phải đúng hoàn toàn mới có điểm
   const P = q.points||0;
   if(!isAns(q,a)) return {st:'blank',pts:0,p:P};
   const t = T(q); let f;
@@ -276,14 +276,15 @@ function scoreQ(q,a){
     for(let k=0;k<n;k++){ const d=(a||[])[k]; if(d!==''&&d!=null&&ord[+d]===k) c++; }
     f = n ? c/n : 0;
   } else f = norm(a)===norm(q.correct_answer) ? 1 : 0;
+  if(!partial&&f<1) f=0;
   return {st:f===1?'right':f===0?'wrong':'part', pts:Math.round(P*f*100)/100, p:P};
 }
 // Chấm cả bài chỉ dựa trên đáp án cuối cùng => đổi đáp án, bỏ trống, hết giờ đều không làm sai điểm.
-function gradeAll(qs,ans){
+function gradeAll(qs,ans,partial){
   const r={pts:0,max:0,pendingPts:0,right:0,wrong:0,blank:0,pending:0,answered:0,total:qs.length,per:{}};
   let cents=0,mc=0,pc=0;
   qs.forEach(q=>{
-    const x=scoreQ(q,ans[q.id]); r.per[q.id]=x;
+    const x=scoreQ(q,ans[q.id],partial); r.per[q.id]=x;
     if(isAns(q,ans[q.id])) r.answered++;
     if(T(q)==='essay'){ pc+=Math.round(x.p*100); if(x.st==='pending') r.pending++; else r.blank++; return; }
     mc+=Math.round(x.p*100); cents+=Math.round(x.pts*100);
@@ -358,10 +359,10 @@ $('m-practice').onclick=()=>setMode('practice');$('m-exam').onclick=()=>setMode(
 function show(id){['s-start','s-exam','s-result'].forEach(x=>$(x).classList.toggle('hidden',x!==id));window.scrollTo(0,0);}
 function newSession(name,m,pool,extra){
   const full=!pool;Q.forEach(prep);
-  S=Object.assign({name,cls:CLS,base:(extra&&extra.base)||m,mode:m,kind:full?'full':'retry',pool:pool||null,ans:{},marks:{},checked:{},cur:0,startAt:Date.now(),endAt:full?Date.now()+DUR*1000:null,done:false,sub:null,qs:Q,dur:DUR},extra||{});
+  S=Object.assign({name,cls:CLS,base:(extra&&extra.base)||m,mode:m,kind:full?'full':'retry',pool:pool||null,ans:{},marks:{},checked:{},cur:0,startAt:Date.now(),endAt:full?Date.now()+DUR*1000:null,done:false,sub:null,qs:Q,dur:DUR,partial:PARTIAL},extra||{});
   save();begin();
 }
-let SERVER=false,EXAMS=[],EXAM_ID=null,hold=false,CLS='',CONNECT_FAIL=false,CLASSES=8;
+let SERVER=false,EXAMS=[],EXAM_ID=null,hold=false,CLS='',CONNECT_FAIL=false,CLASSES=8,PARTIAL=false;
 async function jf(url,opt){opt=opt||{};
   if(!API){const r=await fetch(url,opt);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('Lỗi '+r.status));return j;}
   // Chế độ Google Apps Script: mọi lệnh gửi dạng text/plain để trình duyệt không cần bước kiểm tra CORS phụ
@@ -388,8 +389,8 @@ async function startWithCode(name,m){ // đề có mã: hỏi mã, sai thì hỏ
 }
 async function startServer(name,m,code){
   const e=EXAMS.find(x=>x.id===EXAM_ID);if(!e)throw new Error('Em hãy chọn đề thi.');
-  if(m==='exam'){const j=await jf('/api/exams/'+e.id+'/start',post({name,class:CLS,code}));Q=j.questions;DUR=j.exam.duration_min*60;newSession(name,'exam',null,{attemptId:j.attempt,examId:e.id});}
-  else{const j=await jf('/api/exams/'+e.id+'/practice'+(code?'?code='+encodeURIComponent(code):''));Q=j.questions;DUR=j.exam.duration_min*60;newSession(name,'practice',null,{examId:e.id});}
+  if(m==='exam'){const j=await jf('/api/exams/'+e.id+'/start',post({name,class:CLS,code}));Q=j.questions;PARTIAL=!!j.exam.partial_credit;DUR=j.exam.duration_min*60;newSession(name,'exam',null,{attemptId:j.attempt,examId:e.id});}
+  else{const j=await jf('/api/exams/'+e.id+'/practice'+(code?'?code='+encodeURIComponent(code):''));Q=j.questions;PARTIAL=!!j.exam.partial_credit;DUR=j.exam.duration_min*60;newSession(name,'practice',null,{examId:e.id});}
 }
 const restart=()=>{if(SERVER){if(S.examId&&EXAMS.some(x=>x.id===S.examId))EXAM_ID=S.examId;const e=EXAMS.find(x=>x.id===EXAM_ID);startWithCode(S.name,e&&e.kind==='practice'?'practice':'exam').catch(x=>alert(x.message));}else newSession(S.name,S.base||'exam');};
 function applyKind(k){ // khóa chế độ theo loại đề
@@ -466,7 +467,7 @@ function init(){
   EXAMS=Q.length?[{id:'local',title:M.exam_code+' – '+M.exam_title.replace('KTĐK ',''),count:Q.length,duration_min:DUR/60,kind:'free',grade:M.grade}]:[];EXAM_ID=Q.length?'local':null;drawExams();
   const old=load();
   if(old&&old.name){
-    S=old;CLS=old.cls||'';$('cls').value=CLS;if(S.qs)Q=S.qs;if(S.dur)DUR=S.dur;$('name').value=old.name;setMode(old.mode);QS=poolOf(S);
+    S=old;CLS=old.cls||'';$('cls').value=CLS;if(S.qs)Q=S.qs;if(S.dur)DUR=S.dur;PARTIAL=!!S.partial;$('name').value=old.name;setMode(old.mode);QS=poolOf(S);
     if(S.done){showResult();return;}
     if(S.endAt&&Date.now()>=S.endAt){finish(true);return;}
     $('resumeNote').innerHTML='Có bài đang làm dở của <b>'+esc(old.name)+'</b>. Bấm nút để làm tiếp, hoặc <a href="#" id="fresh">làm bài mới</a>.';
@@ -539,7 +540,7 @@ function render(){
   (q.tables||[]).forEach(t=>{const rows=Array.isArray(t)?t:(t.rows||[]);if(rows.length)h+='<div class="tbl"><table>'+rows.map(r=>'<tr>'+(Array.isArray(r)?r:Object.values(r)).map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</table></div>';});
   (q.formulas||[]).forEach(f=>{h+='<span class="formula">'+esc(typeof f==='string'?f:(f.text||f.latex||''))+'</span>';});
   h+=inputsHTML(q,a,lk);
-  if(lk){const r=scoreQ(q,a),ok=r.st==='right',e=explOf(q);
+  if(lk){const r=scoreQ(q,a,PARTIAL),ok=r.st==='right',e=explOf(q);
     h+='<div class="fb '+(ok?'ok':'no')+'" role="status">'+(ok?'🎉 Chính xác! Giỏi lắm!':r.st==='part'?'Em đúng một phần rồi, cố lên!':'Chưa đúng, mình cùng xem lại nhé.')+'<span>'+(ok?'':'Đáp án đúng: <b>'+rightDisp(q)+'</b><br>')+(e?esc(e):'')+'</span></div>';}
   h+='<div class="nav"><button class="btn alt" id="prev" type="button"'+(i===0?' disabled':'')+'>◀ Câu trước</button>';
   if(S.mode==='practice'&&!lk&&T(q)!=='essay')h+='<button class="btn sun" id="check" type="button"'+(isAns(q,a)?'':' disabled')+'>✔ Kiểm tra</button>';
@@ -587,7 +588,7 @@ function meta(){
   $('prog').style.width=(done/QS.length*100)+'%';$('progbar').setAttribute('aria-valuenow',done);$('progbar').setAttribute('aria-valuemax',QS.length);
   $('ptxt').textContent='Đã trả lời '+done+'/'+QS.length+' câu'+(mk?' • '+mk+' câu cần xem lại':'');
   $('pal').innerHTML=QS.map((x,k)=>{let c='';if(isAns(x,S.ans[x.id]))c+=' done';if(k===i)c+=' cur';if(S.marks[x.id])c+=' mk';
-    if(S.mode==='practice'&&S.checked[x.id]&&T(x)!=='essay')c+=scoreQ(x,S.ans[x.id]).st==='right'?' ok':' no';
+    if(S.mode==='practice'&&S.checked[x.id]&&T(x)!=='essay')c+=scoreQ(x,S.ans[x.id],PARTIAL).st==='right'?' ok':' no';
     return '<button type="button" class="'+c+'" data-k="'+k+'" aria-label="Câu '+(k+1)+'">'+(k+1)+'</button>';}).join('');
   document.querySelectorAll('#pal button').forEach(b=>b.onclick=()=>go(+b.dataset.k));
 }
@@ -624,7 +625,7 @@ async function finish(auto){
     return;
   }
   clearInterval(tick);S.done=true;
-  const now=Math.min(Date.now(),S.endAt||Infinity),g=gradeAll(QS,S.ans);
+  const now=Math.min(Date.now(),S.endAt||Infinity),g=gradeAll(QS,S.ans,PARTIAL);
   S.sub={at:now,auto:!!auto,secs:Math.max(0,Math.round((now-S.startAt)/1000)),pts:g.pts,max:g.max,right:g.right,wrong:g.wrong,blank:g.blank,pending:g.pending,answered:g.answered,total:g.total};
   pushHist();save();closeModal();showResult();
 }
@@ -649,7 +650,7 @@ function showDone(){
 }
 function showResult(){
   if(S.sub&&S.sub.hidden){showDone();return;}
-  QS=poolOf(S);const g=gradeAll(QS,S.ans),sub=S.sub||{secs:0};
+  QS=poolOf(S);const g=gradeAll(QS,S.ans,PARTIAL),sub=S.sub||{secs:0};
   const ph=hist().filter(r=>norm(r.name)===norm(S.name)&&r.kind==='full'&&r.at<(sub.at||Infinity));
   const pct=g.max?g.pts/g.max*100:0,prev=ph.length&&S.kind==='full'?ph[ph.length-1].pct:null;
   const comp=Math.round(g.answered/g.total*100),mm=Math.floor(sub.secs/60),ss=sub.secs%60;
