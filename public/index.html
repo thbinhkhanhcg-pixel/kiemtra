@@ -465,10 +465,10 @@ function chart(name){
 }
 function init(){
   EXAMS=Q.length?[{id:'local',title:M.exam_code+' – '+M.exam_title.replace('KTĐK ',''),count:Q.length,duration_min:DUR/60,kind:'free',grade:M.grade}]:[];EXAM_ID=Q.length?'local':null;drawExams();
-  const old=load();
+  let old=load();
+  if(old&&old.done){clearSave();old=null;} // đã nộp xong: làm mới/mở lại thì về trang đầu, không giữ tên và kết quả của học sinh trước (máy dùng chung)
   if(old&&old.name){
     S=old;CLS=old.cls||'';$('cls').value=CLS;if(S.qs)Q=S.qs;if(S.dur)DUR=S.dur;PARTIAL=!!S.partial;$('name').value=old.name;setMode(old.mode);QS=poolOf(S);
-    if(S.done){showResult();return;}
     if(S.endAt&&Date.now()>=S.endAt){finish(true);return;}
     $('resumeNote').innerHTML='Có bài đang làm dở của <b>'+esc(old.name)+'</b>. Bấm nút để làm tiếp, hoặc <a href="#" id="fresh">làm bài mới</a>.';
     $('start').textContent='Làm tiếp bài đang dở';$('start').onclick=begin;
