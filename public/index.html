@@ -148,6 +148,8 @@ h1{word-break:break-word}.rcol{display:flex;flex-direction:column;gap:14px}.rcol
 .mt2.mimg .mcd{height:var(--mh);padding:8px}
 .mt2.mimg .mcd .oimg{height:calc(var(--mh) - 30px);width:auto;max-width:100%;max-height:none;object-fit:contain;margin:0}
 @media(max-width:640px){.mt2.mimg{--mh:150px}}
+.sitefoot{text-align:center;color:var(--mute);font-size:.92rem;line-height:1.8;padding:10px 12px 26px}.sitefoot .heart{color:#e5484d;font-size:1.05em}.sitefoot .sep{margin:0 .45em;opacity:.55}.sitefoot .gear{opacity:.8}
+@media print{.sitefoot{display:none!important}}
 @media print{.top,.nav,.row,.btn{display:none!important}body{background:#fff}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -213,6 +215,7 @@ h1{word-break:break-word}.rcol{display:flex;flex-direction:column;gap:14px}.rcol
 <section id="s-result" class="hidden"></section>
 </div>
 
+<footer class="sitefoot"><div>© 2026 <span class="sep">|</span> Digitalizing Education with <span class="heart" aria-label="tình yêu">❤</span></div><div><span class="gear" aria-hidden="true">⚙</span> Built by Doan Kan</div></footer>
 <div class="zoomov hidden" id="zoom" role="dialog" aria-label="Xem hình lớn"><img id="zimg" alt=""><button type="button" class="btn sun" id="zx">✕ Đóng</button></div>
 <div class="ov hidden" id="ov"><div class="card modal" role="dialog" aria-modal="true" id="modal"></div></div>
 
